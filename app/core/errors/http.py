@@ -23,3 +23,10 @@ class ServiceUnavailable(AppException):
     code = "SERVICE_UNAVAILABLE"
     httpStatus = 503
     defaultMessage = "The service is not available right now"
+
+
+# Too many attempts. data.retryAfterSeconds says when to try again.
+class RateLimited(AppException):
+    code = "RATE_LIMITED"
+    httpStatus = 429
+    defaultMessage = "Too many attempts. Try again later"

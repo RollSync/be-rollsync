@@ -18,7 +18,8 @@ Run from the repo root:
 - `uv run uvicorn app.main:createApp --factory --reload` — run the API (docs at `/api/docs` locally).
 - `uv run python -m app.worker` — run the scheduled jobs.
 - `uv run python -m app.migrate` — apply pending SQL migrations.
-- `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run lint-imports && uv run pytest` — the checks CI runs. Tests need Docker (testcontainers starts a real Postgres). Locally the app needs a Postgres 16 that `DATABASE_URL` points at.
+- `uv run python -m app.cli create-admin --email … --name …` — add an admin (asks for the password); `… reset-2fa --email …` — turn off a user's 2FA. Both are audited as the system.
+- `uv run ruff check . && uv run ruff format --check . && uv run mypy app tests && uv run lint-imports && uv run pytest` — the checks CI runs. Tests need Docker (testcontainers starts a real Postgres). Locally the app needs a Postgres 16 that `DATABASE_URL` points at.
 
 ## 3. How to Work
 
@@ -32,8 +33,10 @@ When adding or changing a feature, open these first and copy their shape. New co
 2. [repositories/base_repository.py](app/repositories/base_repository.py) — the base every repository extends.
 3. [jobs/base_job.py](app/jobs/base_job.py) — a job is a `ScheduledJob` run by `JobRunner.runLocked`.
 4. [core/errors/domain.py](app/core/errors/domain.py) and [core/response/factory.py](app/core/response/factory.py) — how errors and answers are shaped.
+5. The users chain — [route_users.py](app/routes/route_users.py) → [deps_users.py](app/dependencies/deps_users.py) → [service_users.py](app/services/service_users.py) → [repo_users.py](app/repositories/repo_users.py) → [model_users.py](app/models/model_users.py): route guards, an input dataclass, one transaction per action, row locks, audit with `{old, new}`.
+6. [tests/conftest.py](tests/conftest.py) and [tests/support/](tests/support/) — every test gets a fresh migrated database (cloned from a template) and signed-in clients per role (`adminClient`, `staffClient`, `viewerClient`).
 
-When the first business area lands (holds), its chain `route_holds.py` → `deps_holds.py` → `service_holds.py` → `repo_holds.py` becomes the golden chain: update this section in the same change.
+When the first stock area lands (holds), its chain `route_holds.py` → `deps_holds.py` → `service_holds.py` → `repo_holds.py` becomes the golden chain for stock work: update this section in the same change.
 
 ### 3.2 Workflow discipline
 
@@ -193,8 +196,9 @@ async def getHold(self, holdId: int) -> HoldOut:
 - Every path starts with `/api/v1` (`app/constants/const_app.py`). Bodies are JSON with **camelCase** fields; database columns stay snake_case.
 - Error codes in use: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `STEP_UP_REQUIRED` 403, `RESOURCE_NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `SWAP_CHECK_REQUIRED` 409, `RATE_LIMITED` 429, `SERVICE_UNAVAILABLE` 503, `INTERNAL_SERVER_ERROR` 500.
 - Lists take `?page=&limit=` through the `pageParams` dependency (default 50, at most 200).
-- Create calls carry `clientRequestId` (and scans `clientScanId`): a repeat returns the first result. Edits carry `version` and are refused when it is stale.
-- Every route declares a permission with `require(Permission.X)`; the health routes are the only public ones.
+- Create calls carry `clientRequestId` (and scans `clientScanId`): a repeat returns the first result. Edits carry `version` and are refused when it is stale. (This starts with holds and inwards; users and master lists have neither column, and their unique emails and names answer a repeat with `CONFLICT`.)
+- Every route declares an auth rule from `dependencies/deps_auth.py`: `require(Permission.X)`, `requireStepUp(Permission.X)` for risky actions (system design §11), or `allowStages(...)` for the routes that finish signing in. Only the health routes and `POST /auth/login` are public; `tests/api/test_route_guards.py` fails on any other route without a rule.
+- The signed-in caller comes from the route's guard (`context: Annotated[AuthContext, Depends(require(...))]`); pass `context.actor()` to the service. Never take a user id for "who did it" from the body.
 - Uploads: `POST /inwards/parse-excel`, `POST /ocr/pages`, `POST /packing-lists`. Originals go to the `FileStore`; the database stores only the file key (and a SHA-256 for offer files).
 
 ## 11. Logging
@@ -207,7 +211,8 @@ async def getHold(self, holdId: int) -> HoldOut:
 ## 12. Database and Migrations
 
 - All database access goes through repository classes. Queries are parameterised; never build SQL from strings.
-- One business action = one transaction, opened by the service with `transaction(session)`. Rolls are locked with `SELECT … FOR UPDATE` in id order. Check affected rows where correctness depends on it.
+- One business action = one transaction, opened by the service with `transaction(session)`. A service called inside another's transaction joins it; only the outermost block commits. The helper services (audit, notify, settings, sessions) never open one. Rolls are locked with `SELECT … FOR UPDATE` in id order. Check affected rows where correctness depends on it.
+- Something that must be saved even though the call then fails (a failed-login count, a wrong 2FA code) is decided inside the transaction and raised after it ends — see `AuthService.login`.
 - Batch reads instead of N+1 loops; paginate anything that can return many rows.
 - Schema changes ship only as a migration pair in `migrations/postgres/`: `<YYYYMMDDHHMMSS>_<name>.up.sql` and `.down.sql`, applied by `python -m app.migrate` (`core/migrator.py`, `schema_migrations` table with `version` and `dirty`). Never change schema from code. A file starting with `-- migrate:no-transaction` runs outside a transaction (only for `CREATE INDEX CONCURRENTLY`; no DO blocks or function bodies in it).
 - Migration style: UPPER-CASE keywords, aligned columns, a `--` comment above each column, index or constraint that says why, index names `<table>_<what>_idx` / `_uq`, and every `.down.sql` undoing exactly its `.up.sql`.

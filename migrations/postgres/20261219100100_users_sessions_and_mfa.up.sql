@@ -1,5 +1,5 @@
--- Users, server-side login sessions, authenticator-app (TOTP) secrets and
--- single-use recovery codes.
+-- Users, server-side login sessions, failed-login counters, authenticator-app
+-- (TOTP) secrets and single-use recovery codes.
 
 CREATE TABLE IF NOT EXISTS users (
     id                   BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -11,9 +11,6 @@ CREATE TABLE IF NOT EXISTS users (
     -- users are never deleted
     is_active            BOOLEAN      NOT NULL DEFAULT TRUE,
     must_change_password BOOLEAN      NOT NULL DEFAULT TRUE,
-    -- also counts wrong 2FA codes
-    failed_logins        SMALLINT     NOT NULL DEFAULT 0,
-    locked_until         TIMESTAMPTZ,
     last_login_at        TIMESTAMPTZ,
     created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW()
@@ -38,6 +35,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     last_seen_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     expires_at      TIMESTAMPTZ  NOT NULL,
     revoked_at      TIMESTAMPTZ,
+    -- wrong 2FA codes in this session; 5 end it
+    mfa_failures    SMALLINT     NOT NULL DEFAULT 0 CHECK (mfa_failures >= 0),
+    -- first scan from this session: it then ends after scan_idle_minutes idle
+    scanned_at      TIMESTAMPTZ,
     ip              INET,
     user_agent      TEXT,
 
@@ -51,6 +52,26 @@ CREATE INDEX IF NOT EXISTS sessions_user_active_idx
 -- Nightly clean-up of sessions stuck waiting for a 2FA code.
 CREATE INDEX IF NOT EXISTS sessions_mfa_pending_idx
     ON sessions (created_at) WHERE mfa_state = 'pending';
+
+
+-- Wrong passwords per email and IP. 5 lock that pair for 15 minutes; another IP can still
+-- sign in, so nobody can lock an admin out from the internet. Unknown emails are counted too.
+-- A successful login deletes its pair; an admin's Unlock deletes every pair for the email.
+CREATE TABLE IF NOT EXISTS login_failures (
+    -- lower-case and trimmed
+    email          TEXT         NOT NULL CHECK (email = lower(btrim(email))),
+    ip             INET         NOT NULL,
+    failures       SMALLINT     NOT NULL DEFAULT 1 CHECK (failures > 0),
+    -- the count restarts 15 minutes after this
+    last_failed_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    locked_until   TIMESTAMPTZ,
+
+    PRIMARY KEY (email, ip)
+);
+
+-- Nightly clean-up of pairs with no recent failure.
+CREATE INDEX IF NOT EXISTS login_failures_last_failed_idx
+    ON login_failures (last_failed_at);
 
 
 -- One authenticator-app (TOTP) secret per user. A 2FA reset deletes the row: it is a
