@@ -1,0 +1,43 @@
+# The reads and writes every repository needs, written once. Repositories run
+# SQL only and never commit: the service decides when a transaction ends.
+
+from collections.abc import Sequence
+from typing import Any, ClassVar
+
+from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.pagination import PageParams, PageResult
+from app.models.base import Base
+
+
+# A subclass names its model: class RollRepository(BaseRepository[Roll]): model = Roll
+class BaseRepository[ModelT: Base]:
+    model: ClassVar[type[Any]]
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    # The row with this id, or None. forUpdate locks it until the transaction ends.
+    async def get(self, rowId: int, forUpdate: bool = False) -> ModelT | None:
+        row: ModelT | None = await self.session.get(self.model, rowId, with_for_update=forUpdate)
+        return row
+
+    async def list(
+        self, *conditions: ColumnElement[bool], orderBy: Sequence[Any] = ()
+    ) -> Sequence[ModelT]:
+        statement = select(self.model).where(*conditions).order_by(*orderBy)
+        return (await self.session.scalars(statement)).all()
+
+    # One page of the statement's rows, plus the count of all its rows.
+    async def page(self, statement: Select[Any], params: PageParams) -> PageResult[ModelT]:
+        countStatement = select(func.count()).select_from(statement.order_by(None).subquery())
+        total = await self.session.scalar(countStatement) or 0
+        rows = await self.session.scalars(statement.limit(params.limit).offset(params.offset))
+        return PageResult(items=rows.all(), total=total)
+
+    # Add the row and flush, so its new id is known. The caller's transaction commits.
+    async def add(self, row: ModelT) -> ModelT:
+        self.session.add(row)
+        await self.session.flush()
+        return row

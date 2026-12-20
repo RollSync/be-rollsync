@@ -1,0 +1,116 @@
+[project]
+name = "rollsync-backend"
+version = "0.1.0"
+description = "RollSync inventory backend: a FastAPI modular monolith on PostgreSQL"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "structlog>=25.1",
+    "bcrypt>=4.2",
+    "apscheduler>=3.11,<4",
+    "python-multipart>=0.0.17",
+    "openpyxl>=3.1",
+    "pypdfium2>=4.30",
+    "weasyprint>=63",
+    "jinja2>=3.1",
+    "boto3>=1.35",
+    "aiosmtplib>=3.0",
+    "pyotp>=2.9",
+    "cryptography>=43",
+    "openai>=1.55",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "httpx>=0.28",
+    "testcontainers[postgres]>=4.15",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "import-linter>=2.1",
+]
+
+[tool.uv]
+# An application, not a library: the code runs from the repo, nothing is built or published.
+package = false
+
+# ---------------------------------------------------------------- tests
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+# ---------------------------------------------------------------- lint
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "ASYNC", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["apscheduler.*", "testcontainers.*", "asyncpg.*"]
+ignore_missing_imports = true
+
+# ---------------------------------------------------------------- module boundaries (system design §8)
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Layers: routes -> services -> repositories -> models"
+type = "layers"
+layers = ["app.routes", "app.services", "app.repositories", "app.models"]
+
+[[tool.importlinter.contracts]]
+name = "Routes call services only, never repositories or models"
+type = "forbidden"
+source_modules = ["app.routes"]
+forbidden_modules = ["app.repositories", "app.models"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Jobs call services only"
+type = "forbidden"
+source_modules = ["app.jobs"]
+forbidden_modules = ["app.routes", "app.repositories"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "constants import nothing else from the app"
+type = "forbidden"
+source_modules = ["app.constants"]
+forbidden_modules = [
+    "app.api", "app.core", "app.routes", "app.services", "app.repositories",
+    "app.models", "app.schemas", "app.dependencies", "app.jobs", "app.pkg",
+]
+
+[[tool.importlinter.contracts]]
+name = "core has no business rules"
+type = "forbidden"
+source_modules = ["app.core"]
+forbidden_modules = ["app.routes", "app.services", "app.repositories", "app.jobs", "app.dependencies"]
+
+[[tool.importlinter.contracts]]
+name = "pkg never imports app code"
+type = "forbidden"
+source_modules = ["app.pkg"]
+forbidden_modules = [
+    "app.api", "app.core", "app.routes", "app.services", "app.repositories",
+    "app.models", "app.schemas", "app.dependencies", "app.jobs",
+]

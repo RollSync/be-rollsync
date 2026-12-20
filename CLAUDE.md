@@ -1,0 +1,273 @@
+# CLAUDE.md — RollSync Backend Guide
+
+Rules for AI tools and people working in this service. Follow them exactly so every change looks like it was written by one careful person on the team. The design behind them is `docs/architecture/01-system-design.md` in the RollSync docs repo (§8 is the code layout, §9 the business rules, §10 the API).
+
+## 1. System Overview
+
+- A **modular monolith**: one FastAPI API, one worker (APScheduler) and one PostgreSQL 16 database. No microservices, Redis, queues or MongoDB.
+- Async all the way: SQLAlchemy 2 (async) on asyncpg, httpx for HTTP.
+- The database is the only source of truth for stock (CP). Emails go through an outbox table written in the same transaction as the change.
+- Entry points: `app/main.py` (`createApp`, the API), `app/worker.py` (scheduled jobs), `app/migrate.py` (SQL migrations).
+- Config comes only from env vars through `app/core/config.py` (`deploy/.env.example` lists them). A new setting has a safe default, or the app refuses to start without it.
+
+## 2. Commands
+
+Run from the repo root:
+
+- `uv sync` — install dependencies from `uv.lock`.
+- `uv run uvicorn app.main:createApp --factory --reload` — run the API (docs at `/api/docs` locally).
+- `uv run python -m app.worker` — run the scheduled jobs.
+- `uv run python -m app.migrate` — apply pending SQL migrations.
+- `uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run lint-imports && uv run pytest` — the checks CI runs. Tests need Docker (testcontainers starts a real Postgres). Locally the app needs a Postgres 16 that `DATABASE_URL` points at.
+
+## 3. How to Work
+
+Read before you write. This section governs every change, no matter how small.
+
+### 3.1 Golden files — mirror these
+
+When adding or changing a feature, open these first and copy their shape. New code must be indistinguishable in structure from them:
+
+1. [routes/route_health.py](app/routes/route_health.py) — a thin router returning `RestResponse[...]` through `sendSuccessResponse`.
+2. [repositories/base_repository.py](app/repositories/base_repository.py) — the base every repository extends.
+3. [jobs/base_job.py](app/jobs/base_job.py) — a job is a `ScheduledJob` run by `JobRunner.runLocked`.
+4. [core/errors/domain.py](app/core/errors/domain.py) and [core/response/factory.py](app/core/response/factory.py) — how errors and answers are shaped.
+
+When the first business area lands (holds), its chain `route_holds.py` → `deps_holds.py` → `service_holds.py` → `repo_holds.py` becomes the golden chain: update this section in the same change.
+
+### 3.2 Workflow discipline
+
+- **Reuse before writing.** Before adding any helper, search `app/core/`, `app/pkg/utils/`, `app/constants/` and the target layer for one that already does it. **Duplicating existing logic is a defect** — extend or extract the existing helper instead.
+- **Smallest correct diff.** Change only what the task requires. No drive-by refactors, renames or reformatting of untouched code; if you spot unrelated debt, mention it, don't fix it silently.
+- **Finish the wiring — always.** A new class does not exist until it is reachable end to end: its interface and class written, built in `dependencies/deps_<area>.py`, its route mounted in `api/v1.py`, its job listed in `worker.py`, its errors in `core/errors/domain.py`, its constants in `app/constants/`. Walk the checklist in section 16 before calling any feature done.
+- **Leave nothing behind.** A delivered change contains no dead code, no unused imports, no unreferenced functions or classes, no commented-out blocks, no `TODO`/placeholder stubs and no debug prints. Replaced code is deleted, not commented out.
+
+## 4. Architecture and Layering
+
+Code is grouped **by layer**, one file per business area, named `<layer>_<area>.py`. Dependency direction is strict and one-way:
+
+```
+route (routes/) → service (services/) → repository (repositories/) → model (models/) → PostgreSQL
+                       ↘ pkg/ clients (AI, OCR, files, Excel, PDF, mail, 2FA)
+```
+
+| Folder | Holds | Never |
+| --- | --- | --- |
+| `routes/route_<area>.py` | Endpoints only: declare the path, check the permission, call **one** service method, return `RestResponse` or a file | Business rules, SQL, try/except |
+| `services/service_<area>.py` | Business rules, the state machine, **one transaction per action** (`transaction(session)`), the audit call | FastAPI or HTTP types, status codes, raw SQL |
+| `repositories/repo_<area>.py` | SQL through SQLAlchemy, one focused query per method; returns models, `None` for "not found" | Commit, decide, raise domain errors |
+| `models/model_<area>.py` | SQLAlchemy tables (camelCase attributes mapped to snake_case columns) | Behaviour |
+| `schemas/schema_<area>.py` | Pydantic request and response models (camelCase fields) | Database access |
+| `dependencies/deps_<area>.py` | `Depends` providers that build a service with its repositories and clients, returning the **interface** | Logic |
+| `jobs/job_<area>.py` | `ScheduledJob`s that call one service method | Repositories, SQL |
+| `core/` | Config, database, migrator, logs, errors, middleware, response envelope, permissions, pagination | Business rules |
+| `pkg/` | Reusable building blocks behind interfaces (`LlmClient`, `FileStore`, `Mailer`, `PdfRenderer`, Excel, 2FA, utils) | Importing any app code |
+| `constants/const_<area>.py` | UPPER_CASE constant values | Importing any app code |
+
+- A service uses its own repository, other **services**, and `pkg` clients — never another area's repository.
+- Service imports go one way (`audit, settings, notify, users, mfa` → `masters, pricing, stock_levels` → `rolls` → `inward, packing_lists, holds, counts` → `offers, dispatch` → `loads` → `alerts, reports`).
+- `import-linter` (in `pyproject.toml`) fails the build on a wrong import. Violating this layering is a bug, even if it works.
+- A file past ~400 lines is split by sub-area (`service_dispatch.py` + `service_returns.py`).
+
+```python
+# routes/route_holds.py — routes stay this thin
+
+
+# Create a hold on the chosen rolls for one customer.
+@router.post("", dependencies=[Depends(require(Permission.MANAGE_HOLDS))])
+async def createHold(
+    body: HoldCreateIn,
+    service: Annotated[HoldServiceInf, Depends(getHoldService)],
+) -> RestResponse[HoldOut]:
+    return sendSuccessResponse(await service.createHold(body))
+```
+
+## 5. OOP Design — Mandatory
+
+Services, repositories and `pkg` clients are **classes**, not module-level functions.
+
+- Each service, repository and client has an ABC interface (`HoldServiceInf`, `HoldRepositoryInf`, `FileStore`) with `@abstractmethod` stubs, written in the same file above the concrete class. Callers and `Depends` providers depend on the interface.
+- Dependencies (repositories, other services, clients, the logger) come in through `__init__` and are built in `dependencies/deps_<area>.py` — never created inside methods and never global.
+- Keep classes small and single-purpose; prefer composition over inheritance (ABCs and `BaseRepository` are the only inheritance in use).
+- Swappable implementations sit behind one interface: `S3FileStore | LocalFileStore`, `OpenRouterClient | FakeLlmClient`, `SesMailer | SmtpMailer | FakeMailer`.
+
+```python
+class HoldServiceInf(ABC):
+    @abstractmethod
+    async def createHold(self, request: HoldCreateIn) -> HoldOut: ...
+
+
+# Creates, extends and releases holds, recording each change in the audit log.
+class HoldService(HoldServiceInf):
+    def __init__(self, dependencies: HoldServiceDependencies) -> None:
+        self.holds = dependencies.holds
+        self.rolls = dependencies.rolls
+        self.audit = dependencies.audit
+        self.logger = dependencies.logger
+```
+
+## 6. Naming and Function Rules — Mandatory
+
+- **No underscores in names we choose.** Functions, methods, variables, parameters, attributes, Pydantic fields and ORM attributes are **camelCase** — `createHold`, `rollNo`, `clientRequestId`. Never snake_case, never a leading underscore (no `_helper`): use the interface to control the public surface, not naming.
+- Underscores remain only where Python, SQL or a library requires them: file and package names (`route_holds.py`), UPPER_CASE constants, dunder methods (`__init__`), database tables and columns (`roll_no`), env vars, and names a library dictates (`model_config`, `type_annotation_map`, pytest's `tmp_path`).
+- Classes are PascalCase. Interfaces end in `Inf`. Tests are `testWhatHappens` in `test_<layer>_<area>.py` files.
+- **One function does exactly one task.** If it validates _and_ queries _and_ maps, split it. Roughly ≤ 30 lines.
+- **More than 2 parameters → pass an object.** A small `@dataclass(frozen=True)` or Pydantic model (`MigrationOptions`, `LogOptions`, `PageLimitDefaults`). `self` doesn't count.
+- Type-hint every parameter and return value. `mypy --strict` must pass.
+
+```python
+# BAD: snake_case, leading underscore, 4 positional parameters, mixed concerns
+async def _extend_hold(self, hold_id, days, user_id, reason): ...
+
+
+# GOOD: an input object and one camelCase method per task
+@dataclass(frozen=True)
+class HoldExtension:
+    holdId: int
+    newExpiry: datetime
+    reason: str
+
+
+# Move the hold's expiry, record it in the audit log. Raises ResourceNotFound
+# when the hold doesn't exist and ConflictError when it is no longer active.
+async def extendHold(self, extension: HoldExtension) -> HoldOut:
+    hold = await self.loadActiveHold(extension.holdId)
+    return await self.saveExtension(hold, extension)
+```
+
+## 7. Constants — Mandatory
+
+- Every fixed value lives in `app/constants/const_<area>.py` with an UPPER_CASE name and a `#` comment above it saying what it is and why it has that value. No magic numbers or strings in code.
+- `app/constants/` imports nothing else from the app, so every layer may use it. `pkg/` can't import it: a `pkg` class takes its values through its constructor (see `PageLimitResolver`).
+- Values a client may change at run time are **settings rows** (`hold_default_days`, `dispatch_variance_warn_pct`), not constants. Values that differ per environment are **env settings** in `core/config.py`.
+- SQL the code runs verbatim is a constant too (`MIGRATION_READ_STATE_SQL`), never built with f-strings.
+
+## 8. Comments and Documentation — Mandatory
+
+- Every class and function gets a **`#` doc comment block directly above its definition** stating what it does and, when not obvious, its inputs, outputs and the errors it raises. A trivially named one-liner (`def dispose`) may skip it.
+- **This project uses `#` comments above the signature instead of docstrings.** Never write `"""docstrings"""` — do not mix the two styles.
+- Modules with a non-trivial flow get a short `#` header block at the top of the file.
+- **Never narrate steps inside a function body.** If a block needs narration, extract it into a named function whose comment explains it. Inline comments only for a real constraint the code can't express (a vendor quirk, a Postgres rule).
+- Never write banner or divider comments (`# -------- Reads --------`). If a file needs dividers to stay navigable, it is doing too much — split it.
+
+```python
+# BAD: docstring, plus narration inside the body
+async def releaseHold(self, holdId: int) -> None:
+    """Release the hold."""
+    # lock the rolls first
+    ...
+
+
+# GOOD: the comment above says what, in which order, and what it raises.
+
+
+# Release every roll of the hold back to available, in one transaction. Rolls
+# are locked in id order so two releases never deadlock. Raises
+# ResourceNotFound when the hold doesn't exist.
+async def releaseHold(self, holdId: int) -> None:
+    async with transaction(self.session):
+        hold = await self.loadHold(holdId)
+        await self.returnRollsToStock(hold)
+```
+
+## 9. Errors and Responses
+
+- Every error the API returns is a typed exception: `AppException` (`core/errors/base.py`) with `code` (UPPER_SNAKE), `httpStatus`, a default message and optional `data`. HTTP-level ones are in `core/errors/http.py`, the rest in `core/errors/domain.py`. Reuse before creating; a new one sets all three class attributes.
+- Services and validators **raise**; `ExceptionMiddleware` (`core/middleware/exception_middleware.py`) renders every failure as the envelope and logs it once with where it was raised. Routes never build error JSON and never catch-and-swallow.
+- `ErrorMapper` (`core/errors/mapper.py`) is the **only** place that knows library exceptions (FastAPI, Pydantic, SQLAlchemy, Postgres SQLSTATEs via `PostgresErrors`). An unknown exception becomes `INTERNAL_SERVER_ERROR`, and its text never reaches the client.
+- Every JSON answer is `RestResponse {code, message, data}`. Success is code `"00000"` through `sendSuccessResponse(...)`; a list returns `Page[T]` (`{items, total, page, pages}`) as `data`. Never return a raw dict from a route.
+- A file download returns `sendFileResponse(FileDownload(...))` — the bytes with a download name, not the envelope. Files are always served through the API with a permission check, never by a public link.
+- Repositories return `None` for "not found"; the service raises `ResourceNotFound`. A storage failure is wrapped with `raise DomainError(...) from err`.
+
+```python
+# Return the hold, or raise ResourceNotFound when it doesn't exist.
+async def getHold(self, holdId: int) -> HoldOut:
+    hold = await self.holds.get(holdId)
+    if hold is None:
+        raise ResourceNotFound("Hold not found")
+    return HoldOut.model_validate(hold)
+```
+
+## 10. API Conventions
+
+- Every path starts with `/api/v1` (`app/constants/const_app.py`). Bodies are JSON with **camelCase** fields; database columns stay snake_case.
+- Error codes in use: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `STEP_UP_REQUIRED` 403, `RESOURCE_NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `SWAP_CHECK_REQUIRED` 409, `RATE_LIMITED` 429, `SERVICE_UNAVAILABLE` 503, `INTERNAL_SERVER_ERROR` 500.
+- Lists take `?page=&limit=` through the `pageParams` dependency (default 50, at most 200).
+- Create calls carry `clientRequestId` (and scans `clientScanId`): a repeat returns the first result. Edits carry `version` and are refused when it is stale.
+- Every route declares a permission with `require(Permission.X)`; the health routes are the only public ones.
+- Uploads: `POST /inwards/parse-excel`, `POST /ocr/pages`, `POST /packing-lists`. Originals go to the `FileStore`; the database stores only the file key (and a SHA-256 for offer files).
+
+## 11. Logging
+
+- Use the `AppLogger` interface from `app.core.logs` (`getLogger(name)`), given to classes through `__init__`. Never `print`, never `logging.getLogger`, never import structlog outside `core/logs`.
+- Log with a short lowercase message and camelCase fields: `self.logger.info("hold created", holdId=hold.id, rolls=len(rollIds))`. Every line already carries service, env, host, pid, file:line:function, a UTC timestamp and the request ID.
+- Log once per failure, at the layer with the most context (usually the service; the exception middleware logs everything that reaches it). `info` for state changes, `warning` for refused or degraded-but-recovered paths, `error`/`exception` for failures.
+- Never log secrets, passwords, session tokens, 2FA codes or prices sent to viewers.
+
+## 12. Database and Migrations
+
+- All database access goes through repository classes. Queries are parameterised; never build SQL from strings.
+- One business action = one transaction, opened by the service with `transaction(session)`. Rolls are locked with `SELECT … FOR UPDATE` in id order. Check affected rows where correctness depends on it.
+- Batch reads instead of N+1 loops; paginate anything that can return many rows.
+- Schema changes ship only as a migration pair in `migrations/postgres/`: `<YYYYMMDDHHMMSS>_<name>.up.sql` and `.down.sql`, applied by `python -m app.migrate` (`core/migrator.py`, `schema_migrations` table with `version` and `dirty`). Never change schema from code. A file starting with `-- migrate:no-transaction` runs outside a transaction (only for `CREATE INDEX CONCURRENTLY`; no DO blocks or function bodies in it).
+- Migration style: UPPER-CASE keywords, aligned columns, a `--` comment above each column, index or constraint that says why, index names `<table>_<what>_idx` / `_uq`, and every `.down.sql` undoing exactly its `.up.sql`.
+- **Unlike some sibling services, our migrations keep CHECK constraints, triggers and functions** where stock safety depends on them (offer freeze, loading-list scan triggers, no-overlap prices, `next_own_roll_no()`). Business rules still live in services; the database rules are the last guard.
+- The API and worker log in as `rollsync_app`, set up by `deploy/db/roles.sql` (run by `deploy.sh` after every migration). New tables get read/write grants automatically; a new insert-only or never-deleted table adds its `REVOKE` line there in the same change.
+- Migrations are expand → migrate → contract, so the previous release still runs on the new schema.
+
+## 13. Coding Style and General Principles
+
+Rules stated above (one task per function, parameter objects, thin routes, transactions, logging, constants) are not repeated here.
+
+- **Modular and reusable** — shared logic goes into `core/`, `pkg/utils/` or a shared service, never copied.
+- **Mutation and optionality** — don't mutate arguments; return new values. Model optional data as `T | None` with explicit `None` checks. Never use mutable default arguments.
+- **Object creation** — Pydantic models and dataclasses for data, classes for behaviour. Complex objects get a constructor or a `fromSettings`-style classmethod.
+- **Linting and formatting** — `ruff check`, `ruff format`, `mypy --strict` and `lint-imports` must pass. Never ignore a finding.
+- **Error handling** — raise typed exceptions, keep the cause with `from err`, never bare `except:`, never swallow, never use exceptions for normal control flow. The exception middleware and `JobRunner` are the only places that catch `Exception`.
+- **Resource lifetime** — sessions, connections, files and HTTP clients are opened with `async with` / `with` so they close on error paths too.
+- **Concurrency** — never call blocking I/O in async code (offload WeasyPrint, openpyxl and pypdfium2 work to a thread); bound concurrency; give every loop a clear exit; set a timeout on every external call (OpenRouter, SES, SMTP, S3).
+- **Testing** — pytest with `@pytest.mark.parametrize` for table-driven cases; service tests use fake repositories and clients at their interfaces; repository tests run against a real Postgres; cover error paths, not just the happy path.
+- **No global state** — no module-level mutable state; everything flows through injected dependencies and parameters.
+- **Security** — validate every input with Pydantic and the service rules; permission check on every route; hash passwords with bcrypt; never log or echo secrets.
+- **Performance** — measure before optimising.
+
+## 14. Never Do This
+
+Hard prohibitions. If a change needs one of these, the design is wrong — stop and restructure.
+
+- Never wrap a whole function body in `try/except` — catch the specific exception around the specific call that raises it.
+- Never use bare `except:` or `except Exception: pass`.
+- Never silence tooling with `# type: ignore`, `# noqa` or any lint-ignore comment — fix the cause.
+- Never add a dependency without asking first; work with what `pyproject.toml` provides.
+- Never build speculative abstractions ("we might need it later").
+- Never pass raw dicts between layers — use schemas, models or input dataclasses.
+- Never write a second copy of logic that already exists.
+- Never leave dead code: unused imports, unreferenced functions, commented-out blocks, `TODO` stubs or debug prints.
+- Never write banner or divider comments.
+- Never leave wiring incomplete: a service no `deps_*` builds, a route not mounted, a job not listed, or an error type nothing raises.
+- Never keep module-level mutable state or create dependencies inside methods.
+- Never use snake_case or a leading underscore for a function, method, variable, parameter or attribute.
+- Never change a roll's status outside `RollStateMachine` (`services/roll_state.py`), and never change stock from a scan: only Finalize, Approve or a desktop action does.
+
+## 15. Background Jobs
+
+- A job is a `ScheduledJob(name, trigger, run)` in `jobs/job_<area>.py`, listed in `JOBS` in `worker.py`, and run by `JobRunner.runLocked` under its own advisory lock. Its `run` calls one service method with the session it is given.
+- Every job is safe to run twice and logs its outcome. Job names are camelCase (`expireHolds`, `outboxDispatch`, `snapshotStock`).
+- Emails are never sent inside a request: the service writes an outbox row in its transaction and the `outboxDispatch` job sends it.
+
+## 16. Adding a New Feature (Checklist)
+
+1. Migration pair in `migrations/postgres/` if the schema changes.
+2. Model in `models/model_<area>.py` (camelCase attributes mapped to the columns); import it in `models/__init__.py`.
+3. Schemas in `schemas/schema_<area>.py`.
+4. Repository interface + class in `repositories/repo_<area>.py`, extending `BaseRepository`.
+5. Service interface + class in `services/service_<area>.py`; errors in `core/errors/domain.py`; constants in `constants/const_<area>.py`.
+6. `Depends` provider in `dependencies/deps_<area>.py` returning the interface.
+7. Router in `routes/route_<area>.py` with a permission on every route; mount it in `api/v1.py`.
+8. Jobs (if any) in `jobs/job_<area>.py`, listed in `worker.py`.
+9. Tests: service with fakes, repository against Postgres, routes through the app.
+10. Re-read the final diff: wiring complete end to end, no duplicated logic, no dead code, all checks pass.
+
+## 17. Evolving This Guide
+
+When a new pattern is introduced (a middleware, a shared helper, a response style), add a short section here saying where it lives and when to use it. This file must describe how the repo works **today**.

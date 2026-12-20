@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.import_linter_cache/
+.coverage
+htmlcov/
+
+# Secrets: never commit these
+.env
+deploy/.env
+
+# Local data and deploy state
+var/
+# Personal local infrastructure (docker compose -f dev/docker-compose.yml up -d)
+dev/
+deploy/.deployed_tag
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

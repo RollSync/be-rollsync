@@ -1,0 +1,84 @@
+# Production and staging (system design §6, §12). Same file on AWS and on-prem.
+# On-prem: COMPOSE_PROFILES=onprem adds postgres and cloudflared.
+# Migrations (SQL files in migrations/postgres): docker compose run --rm migrate   (deploy.sh does this)
+name: rollsync
+
+x-app: &app
+  image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/rollsync-api:${APP_TAG:-latest}
+  env_file: .env
+  restart: unless-stopped
+  volumes:
+    - files:/app/var/files
+  depends_on:
+    postgres:
+      condition: service_healthy
+      required: false
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  caddy:
+    # The frontend repo builds this image: Caddy plus the React static files in /srv.
+    image: ghcr.io/${GHCR_OWNER}/rollsync-web:${WEB_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api]
+
+  api:
+    <<: *app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["python", "-m", "app.migrate"]
+    profiles: [tools]
+
+  postgres:
+    image: postgres:16
+    profiles: [onprem]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rollsync
+      POSTGRES_DB: rollsync
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rollsync -d rollsync"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [onprem]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on: [caddy]
+
+volumes:
+  files:
+  pgdata:
+  caddy_data:
+  caddy_config:

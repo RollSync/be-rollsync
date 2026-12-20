@@ -1,0 +1,19 @@
+from datetime import UTC, datetime
+
+RFC3339_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+# The current time as a timezone-aware UTC datetime.
+def nowUtc() -> datetime:
+    return datetime.now(UTC)
+
+
+# The timestamp in UTC, treating a naive value as already being UTC.
+def toUtc(value: datetime) -> datetime:
+    aware = value if value.tzinfo else value.replace(tzinfo=UTC)
+    return aware.astimezone(UTC)
+
+
+# The timestamp as RFC 3339 in UTC, e.g. "2026-12-19T08:30:00Z".
+def formatRfc3339(value: datetime) -> str:
+    return toUtc(value).strftime(RFC3339_FORMAT)
