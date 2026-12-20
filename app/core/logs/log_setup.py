@@ -17,7 +17,14 @@ import structlog
 from structlog.typing import Processor
 
 from app.constants.const_app import SERVICE_NAME
-from app.constants.const_logs import LOG_ADAPTER_MODULE, UVICORN_ACCESS_LOGGER, UVICORN_LOGGERS
+from app.constants.const_logs import (
+    LOG_ADAPTER_MODULE,
+    LOG_REDACTED_FIELDS,
+    LOG_REDACTED_FRAGMENTS,
+    LOG_REDACTED_VALUE,
+    UVICORN_ACCESS_LOGGER,
+    UVICORN_LOGGERS,
+)
 from app.core.config import Settings
 from app.core.logs.logger import AppLogger
 from app.core.logs.structlog_adapter import StructlogAdapter
@@ -68,6 +75,24 @@ def initLogger(options: LogOptions) -> None:
 
 
 # Processors run on every line, ours and the libraries'.
+# Blanks passwords, tokens, 2FA codes, secrets and cookies before a line is
+# written, wherever they come from (system design §11).
+class RedactSecretsProcessor:
+    def __call__(
+        self, logger: Any, methodName: str, eventDict: MutableMapping[str, Any]
+    ) -> MutableMapping[str, Any]:
+        for key in eventDict:
+            if self.isSecret(key):
+                eventDict[key] = LOG_REDACTED_VALUE
+        return eventDict
+
+    def isSecret(self, key: str) -> bool:
+        lowered = key.lower()
+        return lowered in LOG_REDACTED_FIELDS or any(
+            fragment in lowered for fragment in LOG_REDACTED_FRAGMENTS
+        )
+
+
 def buildSharedProcessors(options: LogOptions) -> list[Processor]:
     staticFields = {
         "service": options.serviceName,
@@ -86,6 +111,7 @@ def buildSharedProcessors(options: LogOptions) -> list[Processor]:
             additional_ignores=[LOG_ADAPTER_MODULE],
         ),
         structlog.processors.TimeStamper(fmt="iso", utc=True),
+        RedactSecretsProcessor(),
     ]
 
 

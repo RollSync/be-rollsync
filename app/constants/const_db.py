@@ -27,3 +27,6 @@ PG_EXCLUSION_VIOLATION = "23P01"
 PG_SERIALIZATION_FAILURE = "40001"
 PG_DEADLOCK_DETECTED = "40P01"
 PG_LOCK_NOT_AVAILABLE = "55P03"
+
+# Marks an AsyncSession that is inside transaction(), so nested calls join it.
+TRANSACTION_OPEN_KEY = "rollsyncTransactionOpen"

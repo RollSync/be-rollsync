@@ -71,3 +71,44 @@ ROLE_PERMISSIONS = MappingProxyType(
 # Whether a role holds a permission.
 def hasPermission(role: Role, permission: Permission) -> bool:
     return permission in ROLE_PERMISSIONS[role]
+
+
+# The area each permission belongs to, for the role table on the Users screen.
+PERMISSION_AREAS = MappingProxyType(
+    {
+        Permission.VIEW_STOCK: "stock",
+        Permission.MANAGE_OWN_ACCOUNT: "account",
+        Permission.RECEIVE_STOCK: "inward",
+        Permission.EDIT_ROLLS: "stock",
+        Permission.MANAGE_PARTIES: "masters",
+        Permission.MANAGE_HOLDS: "holds",
+        Permission.PACK: "dispatch",
+        Permission.DISPATCH: "dispatch",
+        Permission.SCAN_LOADS: "scanning",
+        Permission.SCAN_COUNTS: "scanning",
+        Permission.RECONCILE: "inward",
+        Permission.VIEW_PRICES: "prices",
+        Permission.MANAGE_OFFERS: "prices",
+        Permission.EXTEND_HOLDS: "holds",
+        Permission.OVERRIDE_HOLDS: "holds",
+        Permission.EDIT_CLOSED_ROLLS: "stock",
+        Permission.CANCEL_DISPATCH: "dispatch",
+        Permission.WRITE_OFF: "stock",
+        Permission.CANCEL_INWARD: "inward",
+        Permission.MANAGE_COUNTS: "counts",
+        Permission.DECIDE_RECONCILIATION: "inward",
+        Permission.RESOLVE_SWAPS: "dispatch",
+        Permission.MANAGE_PRICES: "prices",
+        Permission.MANAGE_STOCK_LEVELS: "stock",
+        Permission.MANAGE_FILMS: "masters",
+        Permission.MANAGE_USERS: "admin",
+        Permission.RESET_MFA: "admin",
+        Permission.MANAGE_SETTINGS: "admin",
+        Permission.VIEW_AUDIT: "admin",
+    }
+)
+
+
+# A role's permissions, sorted, as plain strings.
+def permissionsOf(role: Role) -> list[str]:
+    return sorted(permission.value for permission in ROLE_PERMISSIONS[role])

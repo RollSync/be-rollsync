@@ -3,7 +3,7 @@ import asyncpg
 from app.core.logs import LogOptions, getLogger, initLogger
 from app.core.migrator import REPO_ROOT, MigrationOptions, PostgresMigrator
 
-EXPECTED_TABLES = 36
+EXPECTED_TABLES = 37
 EXPECTED_VIEWS = 6
 TRACKING_TABLES = 1
 

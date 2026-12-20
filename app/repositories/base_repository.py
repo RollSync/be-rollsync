@@ -18,8 +18,8 @@ class BaseRepository[ModelT: Base]:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    # The row with this id, or None. forUpdate locks it until the transaction ends.
-    async def get(self, rowId: int, forUpdate: bool = False) -> ModelT | None:
+    # The row with this primary key, or None. forUpdate locks it until the transaction ends.
+    async def get(self, rowId: int | str, forUpdate: bool = False) -> ModelT | None:
         row: ModelT | None = await self.session.get(self.model, rowId, with_for_update=forUpdate)
         return row
 
@@ -40,4 +40,11 @@ class BaseRepository[ModelT: Base]:
     async def add(self, row: ModelT) -> ModelT:
         self.session.add(row)
         await self.session.flush()
+        return row
+
+    # Write pending changes and read the row back, so it holds what the
+    # database stored (rounded numbers, server-set times).
+    async def reload(self, row: ModelT) -> ModelT:
+        await self.session.flush()
+        await self.session.refresh(row)
         return row

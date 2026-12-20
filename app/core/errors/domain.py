@@ -33,3 +33,11 @@ class MigrationDirty(AppException):
     code = "MIGRATION_DIRTY"
     httpStatus = 500
     defaultMessage = "The database is marked dirty by an interrupted migration"
+
+
+# A risky action needs a 2FA code typed in the last few minutes. The client asks
+# for a code (POST /auth/2fa/step-up) and repeats the same request.
+class StepUpRequired(AppException):
+    code = "STEP_UP_REQUIRED"
+    httpStatus = 403
+    defaultMessage = "Enter a code from your authenticator app to continue"

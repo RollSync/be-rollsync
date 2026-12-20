@@ -59,7 +59,7 @@ class ExceptionMiddleware:
         fields = {
             "path": request.url.path,
             "method": request.method,
-            "code": appException.code,
+            "errorCode": appException.code,
             "status": appException.httpStatus,
             **self.extractOrigin(exc),
         }

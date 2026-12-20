@@ -20,6 +20,7 @@ from app.constants.const_db import (
     DB_PING_TIMEOUT_SECONDS,
     PG_CONNECT_MAX_ATTEMPTS,
     PG_CONNECT_RETRY_DELAY_SECONDS,
+    TRANSACTION_OPEN_KEY,
 )
 from app.core.config import Settings
 from app.core.logs import AppLogger
@@ -92,15 +93,32 @@ async def getSession(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 # One business action = one transaction: commit on success, roll back on any
-# error. Services wrap each action in this; repositories never commit.
+# error. Services wrap each action in this; repositories never commit. A
+# service called inside another's transaction joins it: only the outermost
+# block commits, so the whole action stays all-or-nothing.
 @asynccontextmanager
 async def transaction(session: AsyncSession) -> AsyncIterator[AsyncSession]:
+    if session.info.get(TRANSACTION_OPEN_KEY):
+        yield session
+        return
+    session.info[TRANSACTION_OPEN_KEY] = True
+    try:
+        async with outermostTransaction(session):
+            yield session
+    finally:
+        session.info.pop(TRANSACTION_OPEN_KEY, None)
+
+
+# Begins (or adopts the already-begun) transaction and ends it: commit, or
+# roll back when the block raised.
+@asynccontextmanager
+async def outermostTransaction(session: AsyncSession) -> AsyncIterator[None]:
     if not session.in_transaction():
         async with session.begin():
-            yield session
+            yield
         return
     try:
-        yield session
+        yield
     except BaseException:
         await session.rollback()
         raise

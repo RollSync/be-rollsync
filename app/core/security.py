@@ -1,7 +1,9 @@
 # Password hashing and session tokens (system design §11).
 
+import asyncio
 import hashlib
 import secrets
+from functools import lru_cache
 
 import bcrypt
 
@@ -10,6 +12,7 @@ from app.constants.const_auth import (
     BCRYPT_ROUNDS,
     MIN_PASSWORD_LENGTH,
     SESSION_TOKEN_BYTES,
+    TEMPORARY_PASSWORD_BYTES,
 )
 from app.core.errors.domain import ValidationError
 
@@ -42,3 +45,29 @@ def newSessionToken() -> str:
 # sessions.token_hash (bytea).
 def hashToken(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
+
+
+# A one-off password an admin hands to a user; the user must change it at first login.
+def newTemporaryPassword() -> str:
+    return secrets.token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+
+
+# A real bcrypt hash of a random password, checked when the email is unknown,
+# so a wrong email takes as long as a wrong password.
+@lru_cache(maxsize=1)
+def dummyPasswordHash() -> str:
+    return hashPassword(secrets.token_urlsafe(SESSION_TOKEN_BYTES))
+
+
+# bcrypt takes a few hundred milliseconds on purpose; these run it on a worker
+# thread so other requests keep moving meanwhile.
+async def hashPasswordAsync(password: str) -> str:
+    return await asyncio.to_thread(hashPassword, password)
+
+
+async def verifyPasswordAsync(password: str, passwordHash: str) -> bool:
+    return await asyncio.to_thread(verifyPassword, password, passwordHash)
+
+
+async def dummyPasswordHashAsync() -> str:
+    return await asyncio.to_thread(dummyPasswordHash)

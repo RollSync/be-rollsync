@@ -9,12 +9,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import apiRouter
 from app.constants.const_app import APP_TITLE, APP_VERSION, DOCS_URL, OPENAPI_URL
+from app.constants.const_auth import LOGIN_RATE_LIMIT, LOGIN_RATE_WINDOW_SECONDS
 from app.core.config import Settings, getSettings
 from app.core.database import Database
 from app.core.logs import AppLogger, LogOptions, getLogger, initLogger
 from app.core.middleware.exception_middleware import ExceptionMiddleware
 from app.core.middleware.origin_check import OriginCheckMiddleware
 from app.core.middleware.request_context import RequestContextMiddleware
+from app.core.ratelimit import SlidingWindowLimiter
 
 
 # Build the app. settings is given by tests; the server reads the environment.
@@ -30,6 +32,7 @@ def createApp(settings: Settings | None = None) -> FastAPI:
         docs_url=None if settings.isDeployed else DOCS_URL,
         redoc_url=None,
     )
+    app.state.loginLimiter = SlidingWindowLimiter(LOGIN_RATE_LIMIT, LOGIN_RATE_WINDOW_SECONDS)
     installMiddleware(app, settings)
     app.include_router(apiRouter)
     return app

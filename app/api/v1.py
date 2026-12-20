@@ -4,8 +4,12 @@
 from fastapi import APIRouter
 
 from app.constants.const_app import API_PREFIX
-from app.routes import route_health
+from app.routes import route_auth, route_health, route_masters, route_mfa, route_users
 
 apiRouter = APIRouter(prefix=API_PREFIX)
 
 apiRouter.include_router(route_health.router)
+apiRouter.include_router(route_auth.router)
+apiRouter.include_router(route_mfa.router)
+apiRouter.include_router(route_users.router)
+apiRouter.include_router(route_masters.router)
