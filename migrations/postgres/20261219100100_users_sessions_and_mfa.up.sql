@@ -12,8 +12,14 @@ CREATE TABLE IF NOT EXISTS users (
     is_active            BOOLEAN      NOT NULL DEFAULT TRUE,
     must_change_password BOOLEAN      NOT NULL DEFAULT TRUE,
     last_login_at        TIMESTAMPTZ,
+    -- mobile number in E.164 form ('+919812345678'), for WhatsApp messages
+    phone                TEXT         CHECK (phone ~ '^\+[1-9][0-9]{7,14}$'),
+    -- when the user agreed to get WhatsApp messages (WhatsApp requires an explicit opt-in)
+    whatsapp_opt_in_at   TIMESTAMPTZ,
     created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    updated_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+    updated_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CHECK (whatsapp_opt_in_at IS NULL OR phone IS NOT NULL)
 );
 
 -- One account per email, ignoring case.

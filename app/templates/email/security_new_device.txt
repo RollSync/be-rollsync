@@ -1,0 +1,13 @@
+Your RollSync account was just signed in from a browser or network it hasn't used in the last 90 days.
+
+When:       {{ at | localTime }}
+IP address: {{ ip }}
+Browser:    {{ device or "Unknown" }}
+
+If this was you, there's nothing to do.
+
+If it wasn't, sign out every device and change your password now, then tell an admin:
+{{ appUrl }}/account
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 import pytest
@@ -197,8 +198,13 @@ async def testNewDeviceEmailIsQueuedOnlyForAnUnseenBrowser(
     other = newClient()
     other.headers["user-agent"] = "Another Browser/1.0"
     await signIn(other, staff)
-    rows = await db.fetch("SELECT kind, to_email FROM notification_outbox")
-    assert [(row["kind"], row["to_email"]) for row in rows] == [("security", staff.email)]
+    rows = await db.fetch(
+        "SELECT kind, channel, template, to_address, payload FROM notification_outbox"
+    )
+    assert [(row["kind"], row["channel"], row["template"], row["to_address"]) for row in rows] == [
+        ("security", "email", "security_new_device", staff.email)
+    ]
+    assert json.loads(rows[0]["payload"])["device"] == "Another Browser/1.0"
 
 
 async def testLoginIsAudited(client: AsyncClient, staff: SeededUser, db: DbProbe) -> None:

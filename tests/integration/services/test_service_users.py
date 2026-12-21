@@ -2,7 +2,6 @@
 # caller is always another active admin), only by a race; so it is tested here.
 
 import asyncio
-from collections.abc import AsyncIterator
 
 import pytest
 
@@ -12,17 +11,9 @@ from app.core.config import Settings
 from app.core.database import Database
 from app.core.errors.base import AppException
 from app.core.errors.domain import ConflictError
-from app.core.logs import getLogger
 from app.schemas.schema_users import UserUpdateIn
 from app.services.service_users import UserChange
 from tests.support.accounts import DbProbe, UserSeed
-
-
-@pytest.fixture
-async def database(settings: Settings) -> AsyncIterator[Database]:
-    instance = Database(settings, getLogger("test.database"))
-    yield instance
-    await instance.dispose()
 
 
 async def demote(

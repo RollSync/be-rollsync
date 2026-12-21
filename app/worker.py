@@ -7,13 +7,22 @@ import signal
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.constants.const_jobs import JOB_MISFIRE_GRACE_SECONDS
-from app.core.config import getSettings
+from app.core.config import Settings, getSettings
 from app.core.database import Database
 from app.core.logs import LogOptions, getLogger, initLogger
+from app.dependencies.deps_notify import buildSendingKit
 from app.jobs.base_job import JobRunner, ScheduledJob
+from app.jobs.job_cleanup import cleanupJob
+from app.jobs.job_outbox import outboxDispatchJob
+
 
 # Each jobs/job_<area>.py exposes its ScheduledJob(s); list them here (system design §12.4).
-JOBS: tuple[ScheduledJob, ...] = ()
+def buildJobs(settings: Settings) -> tuple[ScheduledJob, ...]:
+    kit = buildSendingKit(settings, getLogger("app.jobs.outbox"))
+    return (
+        outboxDispatchJob(kit),
+        cleanupJob(settings.timezone, getLogger("app.jobs.cleanup")),
+    )
 
 
 async def main() -> None:
@@ -22,10 +31,12 @@ async def main() -> None:
     logger = getLogger("app.worker")
     database = Database(settings, getLogger("app.database"))
     await database.connectWithRetry()
-    scheduler = buildScheduler(settings.timezone, JobRunner(database, getLogger("app.jobs")))
+    jobs = buildJobs(settings)
+    runner = JobRunner(database, getLogger("app.jobs"))
+    scheduler = buildScheduler(settings.timezone, runner, jobs)
     stop = waitForStopSignal()
     scheduler.start()
-    logger.info("worker started", jobs=[job.name for job in JOBS])
+    logger.info("worker started", jobs=[job.name for job in jobs], mailer=settings.mailer)
     await stop.wait()
     scheduler.shutdown(wait=False)
     await database.dispose()
@@ -33,7 +44,9 @@ async def main() -> None:
 
 
 # A scheduler with every job registered. A late job is run once, not several times.
-def buildScheduler(timezone: str, runner: JobRunner) -> AsyncIOScheduler:
+def buildScheduler(
+    timezone: str, runner: JobRunner, jobs: tuple[ScheduledJob, ...]
+) -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(
         timezone=timezone,
         job_defaults={
@@ -42,7 +55,7 @@ def buildScheduler(timezone: str, runner: JobRunner) -> AsyncIOScheduler:
             "misfire_grace_time": JOB_MISFIRE_GRACE_SECONDS,
         },
     )
-    for job in JOBS:
+    for job in jobs:
         scheduler.add_job(runner.runLocked, job.trigger, args=(job,), id=job.name, name=job.name)
     return scheduler
 

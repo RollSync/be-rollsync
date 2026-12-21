@@ -1,48 +1,188 @@
-# Queues emails in the outbox, inside the caller's transaction; the
-# outboxDispatch job sends them.
+# Queues messages in the outbox, inside the caller's transaction; the
+# outboxDispatch job sends them. One notice becomes one row per channel the
+# recipient gets it on (email, and WhatsApp once that channel is live).
+# Non-urgent notices wait until quiet hours end.
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from app.constants.const_notify import KIND_SECURITY, SECURITY_DEDUPE_KEY_FORMAT
+from app.constants.const_notify import (
+    CHANNEL_DEFAULTS,
+    CHANNEL_EMAIL,
+    CHANNEL_WHATSAPP,
+    KIND_SECURITY,
+    OUTBOX_DEDUPE_KEY_FORMAT,
+    SECURITY_EVENT_KEY_FORMAT,
+)
+from app.constants.const_settings import SETTING_QUIET_HOURS
+from app.models.model_users import User
+from app.pkg.utils.time import nowUtc
+from app.repositories.repo_notify_prefs import NotifyPrefRepositoryInf
 from app.repositories.repo_outbox import OutboxRepositoryInf
+from app.services.service_settings import SettingsServiceInf
+
+TIME_WINDOW_SEPARATOR = "-"
 
 
 @dataclass(frozen=True)
 class Recipient:
     userId: int
     email: str
+    phone: str | None = None
+    whatsappOptedIn: bool = False
 
 
-# An urgent security email about one audited event.
+# Something to tell a user. eventKey names the event once (e.g. "security:42");
+# with the user and channel it makes each row's dedupe key.
+@dataclass(frozen=True)
+class Notice:
+    kind: str
+    template: str
+    subject: str
+    eventKey: str
+    payload: dict[str, Any]
+    expiresAt: datetime | None = None
+
+
+# An urgent security message about one audited event.
 @dataclass(frozen=True)
 class SecurityAlert:
+    template: str
     subject: str
     auditId: int
     details: dict[str, Any]
 
 
+# How a kind reaches a user: whether it is urgent, and the user's saved
+# choices (channel -> on/off).
+@dataclass(frozen=True)
+class ChannelChoices:
+    urgent: bool
+    saved: Mapping[str, bool]
+
+
+# A row to write: the channel and the address on it.
+@dataclass(frozen=True)
+class Route:
+    channel: str
+    address: str
+
+
+@dataclass(frozen=True)
+class NotifyServiceDependencies:
+    outbox: OutboxRepositoryInf
+    prefs: NotifyPrefRepositoryInf
+    settings: SettingsServiceInf
+    liveChannels: frozenset[str]
+    timezone: str
+
+
 class NotifyServiceInf(ABC):
+    @abstractmethod
+    async def queue(self, recipient: Recipient, notice: Notice) -> int: ...
+
     @abstractmethod
     async def queueSecurityAlert(self, recipient: Recipient, alert: SecurityAlert) -> None: ...
 
 
 class NotifyService(NotifyServiceInf):
-    def __init__(self, outbox: OutboxRepositoryInf) -> None:
-        self.outbox = outbox
+    def __init__(self, deps: NotifyServiceDependencies) -> None:
+        self.outbox = deps.outbox
+        self.prefs = deps.prefs
+        self.settings = deps.settings
+        self.liveChannels = deps.liveChannels
+        self.zone = ZoneInfo(deps.timezone)
+
+    # Queue the notice on each channel the recipient gets it on. Returns how
+    # many rows were written (a notice already queued is not queued again).
+    async def queue(self, recipient: Recipient, notice: Notice) -> int:
+        choices = ChannelChoices(
+            urgent=await self.prefs.isUrgent(notice.kind),
+            saved=await self.prefs.choices(recipient.userId, notice.kind),
+        )
+        sendAfter = None if choices.urgent else await self.quietHoursEnd()
+        queued = 0
+        for route in routesFor(recipient, choices):
+            if route.channel not in self.liveChannels:
+                continue
+            values = rowOf(recipient, notice, route)
+            if sendAfter is not None:
+                values["next_attempt_at"] = sendAfter
+            if await self.outbox.queue(values):
+                queued += 1
+        return queued
 
     async def queueSecurityAlert(self, recipient: Recipient, alert: SecurityAlert) -> None:
-        dedupeKey = SECURITY_DEDUPE_KEY_FORMAT.format(
-            auditId=alert.auditId, userId=recipient.userId
+        notice = Notice(
+            kind=KIND_SECURITY,
+            template=alert.template,
+            subject=alert.subject,
+            eventKey=SECURITY_EVENT_KEY_FORMAT.format(auditId=alert.auditId),
+            payload=alert.details,
         )
-        await self.outbox.queue(
-            {
-                "kind": KIND_SECURITY,
-                "to_user_id": recipient.userId,
-                "to_email": recipient.email,
-                "subject": alert.subject,
-                "payload": alert.details,
-                "dedupe_key": dedupeKey,
-            }
-        )
+        await self.queue(recipient, notice)
+
+    # When quiet hours end, if it is quiet hours now; otherwise None.
+    async def quietHoursEnd(self) -> datetime | None:
+        window = await self.settings.getText(SETTING_QUIET_HOURS)
+        return quietUntil(nowUtc().astimezone(self.zone), window)
+
+
+def recipientOf(user: User) -> Recipient:
+    return Recipient(
+        userId=user.id,
+        email=user.email,
+        phone=user.phone,
+        whatsappOptedIn=user.whatsappOptInAt is not None,
+    )
+
+
+# Each channel the recipient gets this kind on, with the address to use.
+# Urgent kinds always go by email; WhatsApp needs a phone and the user's
+# opt-in as well as their choice.
+def routesFor(recipient: Recipient, choices: ChannelChoices) -> list[Route]:
+    def wanted(channel: str) -> bool:
+        return choices.saved.get(channel, CHANNEL_DEFAULTS[channel])
+
+    routes = []
+    if choices.urgent or wanted(CHANNEL_EMAIL):
+        routes.append(Route(channel=CHANNEL_EMAIL, address=recipient.email))
+    if recipient.phone and recipient.whatsappOptedIn and wanted(CHANNEL_WHATSAPP):
+        routes.append(Route(channel=CHANNEL_WHATSAPP, address=recipient.phone))
+    return routes
+
+
+def rowOf(recipient: Recipient, notice: Notice, route: Route) -> dict[str, Any]:
+    return {
+        "kind": notice.kind,
+        "channel": route.channel,
+        "template": notice.template,
+        "to_user_id": recipient.userId,
+        "to_address": route.address,
+        "subject": notice.subject,
+        "payload": notice.payload,
+        "dedupe_key": OUTBOX_DEDUPE_KEY_FORMAT.format(
+            event=notice.eventKey, userId=recipient.userId, channel=route.channel
+        ),
+        "expires_at": notice.expiresAt,
+    }
+
+
+# The end of the quiet window "HH:MM-HH:MM" (local time, may cross midnight)
+# when `now` (timezone-aware, local) is inside it; otherwise None.
+def quietUntil(now: datetime, window: str) -> datetime | None:
+    startText, endText = window.split(TIME_WINDOW_SEPARATOR)
+    start, end = time.fromisoformat(startText), time.fromisoformat(endText)
+    clock = now.timetz().replace(tzinfo=None)
+    if start == end:
+        return None
+    crossesMidnight = start > end
+    inside = (clock >= start or clock < end) if crossesMidnight else (start <= clock < end)
+    if not inside:
+        return None
+    endToday = now.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
+    return endToday if clock < end else endToday + timedelta(days=1)

@@ -49,3 +49,11 @@ SESSION_COOKIE_PATH = "/"
 # The address failed logins are counted under when the client address is
 # unknown (login_failures.ip can't be null).
 UNKNOWN_CLIENT_IP = "::"
+
+# Ended sessions are kept this long, so the new-device check can still compare
+# with them (it must stay >= NEW_DEVICE_LOOKBACK_DAYS), then deleted.
+SESSION_RETENTION_DAYS = 90
+# A sign-in that never finished its 2FA step is deleted after this many hours.
+PENDING_SESSION_RETENTION_HOURS = 24
+# Failed-login rows with no failure (and no lock) in this many hours are deleted.
+LOGIN_FAILURE_RETENTION_HOURS = 24

@@ -42,7 +42,9 @@ def buildMfaService(session: AsyncSession, settings: Settings) -> MfaServiceInf:
     sessions = getSessionService(session, settings, getSettingsService(session))
     users = getUserService(session, sessions, audit)
     tools = getMfaCodeTools(settings)
-    return getMfaService(session, sessions, users, audit, getNotifyService(session), tools)
+    return getMfaService(
+        session, sessions, users, audit, getNotifyService(session, settings), tools
+    )
 
 
 # The password, typed twice without echo. Raises AppException when the two differ.

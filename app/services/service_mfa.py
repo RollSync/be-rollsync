@@ -16,7 +16,7 @@ from app.constants.const_audit import (
     MFA_AUDIT_SUMMARIES,
 )
 from app.constants.const_auth import RECOVERY_CODE_COUNT
-from app.constants.const_notify import SUBJECT_MFA_RESET
+from app.constants.const_notify import SUBJECT_MFA_RESET, TEMPLATE_MFA_RESET
 from app.core.auth import Actor, AuthContext
 from app.core.database import transaction
 from app.core.errors.domain import ConflictError, ValidationError
@@ -25,11 +25,11 @@ from app.models.model_users import UserMfa
 from app.pkg.mfa.recovery_codes import RecoveryCodesInf
 from app.pkg.mfa.secret_box import SecretBoxInf
 from app.pkg.mfa.totp import TotpCodesInf
-from app.pkg.utils.time import nowUtc
+from app.pkg.utils.time import formatRfc3339, nowUtc
 from app.repositories.repo_mfa import MfaRepositoryInf
 from app.schemas.schema_auth import MfaSetupOut, MfaVerifyIn, RecoveryCodesOut
 from app.services.service_audit import AuditEntry, AuditServiceInf
-from app.services.service_notify import NotifyServiceInf, Recipient, SecurityAlert
+from app.services.service_notify import NotifyServiceInf, SecurityAlert, recipientOf
 from app.services.service_sessions import SessionServiceInf
 from app.services.service_users import UserServiceInf
 
@@ -178,9 +178,12 @@ class MfaService(MfaServiceInf):
             await self.sessions.endAll(userId, None)
             auditId = await self.audit.record(actor, mfaEntry(ACTION_MFA_RESET, userId))
             alert = SecurityAlert(
-                subject=SUBJECT_MFA_RESET, auditId=auditId, details={"email": user.email}
+                template=TEMPLATE_MFA_RESET,
+                subject=SUBJECT_MFA_RESET,
+                auditId=auditId,
+                details={"email": user.email, "at": formatRfc3339(nowUtc())},
             )
-            await self.notify.queueSecurityAlert(Recipient(userId=user.id, email=user.email), alert)
+            await self.notify.queueSecurityAlert(recipientOf(user), alert)
 
     # An app code or a recovery code, for a session waiting for its second step.
     async def checkSecondFactor(self, context: AuthContext, body: MfaVerifyIn) -> CodeCheck:

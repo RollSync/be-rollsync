@@ -162,7 +162,8 @@ async def testAdminResetsAnotherUsersTwoFactor(
     assert (await adminClient.post(f"/api/v1/users/{other.id}/2fa/reset")).status_code == 200
     assert (await otherClient.get(ME)).status_code == 401
     assert await db.fetchval("SELECT count(*) FROM user_mfa WHERE user_id = $1", other.id) == 0
-    assert await db.fetchval("SELECT to_email FROM notification_outbox") == other.email
+    row = (await db.fetch("SELECT template, to_address FROM notification_outbox"))[0]
+    assert (row["template"], row["to_address"]) == ("security_mfa_reset", other.email)
     again = newClient()
     assert await startLogin(again, other) == "mfaSetupRequired"
 

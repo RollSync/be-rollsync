@@ -5,11 +5,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import case, cast, select, update
+from sqlalchemy import and_, case, cast, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import CIDR
 
 from app.models.model_users import LoginSession, User, UserMfa
-from app.repositories.base_repository import BaseRepository
+from app.repositories.base_repository import BaseRepository, rowCount
 
 
 # A live session with its user and whether the user's 2FA is on.
@@ -26,6 +26,15 @@ class TokenRotation:
     sessionId: int
     tokenHash: bytes
     verifiedAt: datetime | None
+
+
+# Which old sessions the nightly clean-up deletes: any not seen since
+# seenBefore, and sign-ins still waiting for their 2FA code that started before
+# pendingBefore.
+@dataclass(frozen=True)
+class StaleSessions:
+    seenBefore: datetime
+    pendingBefore: datetime
 
 
 # What an earlier session must share with this sign-in to count as the same device.
@@ -68,6 +77,9 @@ class SessionRepositoryInf(ABC):
 
     @abstractmethod
     async def seenDevice(self, query: DeviceQuery) -> bool: ...
+
+    @abstractmethod
+    async def deleteStale(self, stale: StaleSessions) -> int: ...
 
     @abstractmethod
     async def hasOtherSessions(self, userId: int, excludeSessionId: int) -> bool: ...
@@ -160,6 +172,19 @@ class SessionRepository(BaseRepository[LoginSession], SessionRepositoryInf):
             LoginSession.ip.op("<<=")(cast(query.network, CIDR)),
         )
         return (await self.session.scalar(statement.limit(1))) is not None
+
+    # Delete old sessions. Returns how many.
+    async def deleteStale(self, stale: StaleSessions) -> int:
+        statement = delete(LoginSession).where(
+            or_(
+                LoginSession.lastSeenAt < stale.seenBefore,
+                and_(
+                    LoginSession.mfaState == "pending",
+                    LoginSession.createdAt < stale.pendingBefore,
+                ),
+            )
+        )
+        return rowCount(await self.session.execute(statement))
 
     async def hasOtherSessions(self, userId: int, excludeSessionId: int) -> bool:
         statement = select(LoginSession.id).where(

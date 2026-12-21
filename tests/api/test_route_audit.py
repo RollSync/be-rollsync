@@ -1,0 +1,72 @@
+# GET /audit: admins only, newest first, and each filter narrows the list.
+
+from httpx import AsyncClient
+
+from tests.support.accounts import DbProbe, SeededUser, nameOf
+
+AUDIT = "/api/v1/audit"
+
+
+async def addEntry(db: DbProbe, entry: tuple[int | None, str, str, str]) -> None:
+    userId, action, entityType, summary = entry
+    await db.execute(
+        "INSERT INTO audit_log (user_id, action, entity_type, entity_id, summary, changes, ip)"
+        ' VALUES ($1, $2, $3, 7, $4, \'{"role": {"old": "staff", "new": "viewer"}}\','
+        " '192.168.1.24')",
+        userId,
+        action,
+        entityType,
+        summary,
+    )
+
+
+async def items(client: AsyncClient, query: str = "") -> list[dict[str, object]]:
+    response = await client.get(f"{AUDIT}{query}")
+    assert response.status_code == 200, response.text
+    found: list[dict[str, object]] = response.json()["data"]["items"]
+    return found
+
+
+async def testOnlyAdminsSeeTheAuditLog(staffClient: AsyncClient) -> None:
+    assert (await staffClient.get(AUDIT)).status_code == 403
+
+
+async def testEntriesAreNewestFirstWithTheirUser(
+    adminClient: AsyncClient, admin: SeededUser, db: DbProbe
+) -> None:
+    await addEntry(db, (None, "hold.expire", "hold", "Hold expired"))
+    await addEntry(db, (admin.id, "user.update", "user", "Changed a role"))
+    response = (await adminClient.get(AUDIT)).json()["data"]
+    newest = response["items"][0]
+    assert newest["summary"] == "Changed a role"
+    assert newest["user"] == {"id": admin.id, "fullName": nameOf(admin)}
+    assert newest["changes"] == {"role": {"old": "staff", "new": "viewer"}}
+    assert newest["ip"] == "192.168.1.24"
+    system = next(item for item in response["items"] if item["summary"] == "Hold expired")
+    assert system["user"] is None
+    assert response["total"] >= 2
+
+
+async def testFiltersNarrowTheList(
+    adminClient: AsyncClient, admin: SeededUser, db: DbProbe
+) -> None:
+    await addEntry(db, (None, "hold.expire", "hold", "Hold for Metro 100% expired"))
+    await addEntry(db, (admin.id, "user.update", "user", "Changed a role"))
+    systemOnly = await items(adminClient, "?system=true")
+    assert {item["summary"] for item in systemOnly} == {"Hold for Metro 100% expired"}
+    byUser = await items(adminClient, f"?userId={admin.id}&entityType=user")
+    assert [item["action"] for item in byUser] == ["user.update"]
+    assert len(await items(adminClient, "?search=100%25")) == 1
+    assert await items(adminClient, "?search=1%25%25") == []
+    assert len(await items(adminClient, "?action=hold.expire&entityId=7")) == 1
+    assert await items(adminClient, "?since=2999-01-01T00:00:00Z") == []
+
+
+async def testFiltersThatContradictEachOtherAreRefused(adminClient: AsyncClient) -> None:
+    both = await adminClient.get(f"{AUDIT}?system=true&userId=1")
+    assert both.status_code == 400
+    assert both.json()["data"]["errors"][0]["field"] == "userId"
+    backwards = await adminClient.get(
+        f"{AUDIT}?since=2026-12-21T00:00:00Z&until=2026-12-20T00:00:00Z"
+    )
+    assert backwards.status_code == 400

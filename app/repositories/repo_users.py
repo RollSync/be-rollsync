@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.core.pagination import PageParams, PageResult
 from app.models.model_users import LoginFailure, User, UserMfa
-from app.repositories.base_repository import BaseRepository
+from app.repositories.base_repository import BaseRepository, rowCount
 from app.schemas.schema_users import UserFilters
 
 
@@ -152,6 +152,9 @@ class LoginFailureRepositoryInf(ABC):
     @abstractmethod
     async def clearEmail(self, email: str) -> int: ...
 
+    @abstractmethod
+    async def deleteQuiet(self, failedBefore: datetime, now: datetime) -> int: ...
+
 
 class LoginFailureRepository(BaseRepository[LoginFailure], LoginFailureRepositoryInf):
     model = LoginFailure
@@ -197,3 +200,12 @@ class LoginFailureRepository(BaseRepository[LoginFailure], LoginFailureRepositor
             delete(LoginFailure).where(LoginFailure.email == email).returning(LoginFailure.ip)
         )
         return len(result.all())
+
+    # Delete pairs with no failure since failedBefore that aren't locked now.
+    # Returns how many.
+    async def deleteQuiet(self, failedBefore: datetime, now: datetime) -> int:
+        statement = delete(LoginFailure).where(
+            LoginFailure.lastFailedAt < failedBefore,
+            or_(LoginFailure.lockedUntil.is_(None), LoginFailure.lockedUntil <= now),
+        )
+        return rowCount(await self.session.execute(statement))

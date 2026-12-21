@@ -49,4 +49,4 @@ def testEveryRouteButThePublicOnesHasAnAuthRule() -> None:
 
 
 def testTheWalkSeesEveryRouteModule() -> None:
-    assert len(routeRouters()) == 5
+    assert len(routeRouters()) == 7

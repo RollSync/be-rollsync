@@ -41,3 +41,9 @@ ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=T
 # Passwords and codes are never trimmed: spaces are allowed in passwords.
 SecretInput = Annotated[str, StringConstraints(min_length=1, max_length=SECRET_INPUT_MAX_LENGTH)]
 SixDigitCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
+
+
+# A user as other records show them: who did it, who changed it.
+class PersonOut(ApiModel):
+    id: int
+    fullName: str

@@ -1,19 +1,62 @@
-# Reads run-time settings (app_settings rows an admin can change).
+# Run-time settings (app_settings rows an admin can change): typed reads for
+# the code, and the Settings screen's list and save.
 
+import re
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
 
-from app.core.errors.domain import InternalError
-from app.repositories.repo_settings import SettingsRepositoryInf
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.constants.const_audit import ACTION_SETTINGS_UPDATE, ENTITY_SETTINGS
+from app.constants.const_settings import (
+    SETTING_BOOL,
+    SETTING_CHOICE,
+    SETTING_INT,
+    SETTING_NUMBER,
+    SETTING_RULES,
+    SettingRule,
+)
+from app.core.auth import Actor
+from app.core.database import transaction
+from app.core.errors.domain import InternalError, ValidationError
+from app.pkg.utils.time import nowUtc
+from app.repositories.repo_settings import SettingRow, SettingsRepositoryInf, SettingWrite
+from app.schemas.schema_common import PersonOut
+from app.schemas.schema_settings import LastChangeOut, SettingOut, SettingsOut
+from app.services.service_audit import AuditEntry, AuditServiceInf, changedFields
+
+# Keys named in a one-change summary; more than this and only the count is shown.
+SUMMARY_MAX_KEYS = 3
+
+
+@dataclass(frozen=True)
+class SettingsServiceDependencies:
+    session: AsyncSession
+    settings: SettingsRepositoryInf
+    audit: AuditServiceInf
 
 
 class SettingsServiceInf(ABC):
     @abstractmethod
     async def getInt(self, key: str) -> int: ...
 
+    @abstractmethod
+    async def getText(self, key: str) -> str: ...
+
+    @abstractmethod
+    async def listSettings(self) -> SettingsOut: ...
+
+    @abstractmethod
+    async def updateSettings(self, actor: Actor, values: dict[str, Any]) -> SettingsOut: ...
+
 
 class SettingsService(SettingsServiceInf):
-    def __init__(self, settings: SettingsRepositoryInf) -> None:
-        self.settings = settings
+    def __init__(self, deps: SettingsServiceDependencies) -> None:
+        self.session = deps.session
+        self.settings = deps.settings
+        self.audit = deps.audit
 
     # The setting as a whole number. Raises InternalError when the row is
     # missing or isn't a number (a migration seeds every key the code reads).
@@ -22,3 +65,123 @@ class SettingsService(SettingsServiceInf):
         if isinstance(value, bool) or not isinstance(value, int):
             raise InternalError(f"Setting {key} is missing or not a whole number")
         return value
+
+    # The setting as text. Raises InternalError when the row is missing or isn't text.
+    async def getText(self, key: str) -> str:
+        value = await self.settings.getValue(key)
+        if not isinstance(value, str):
+            raise InternalError(f"Setting {key} is missing or not text")
+        return value
+
+    async def listSettings(self) -> SettingsOut:
+        async with transaction(self.session):
+            rows = await self.settings.listRows()
+        return settingsOut(rows)
+
+    # Save several settings in one transaction and one audit entry. Only
+    # values that differ are written. Raises ValidationError (every bad key
+    # listed in data.errors) and saves nothing when any value breaks its rule.
+    async def updateSettings(self, actor: Actor, values: dict[str, Any]) -> SettingsOut:
+        errors = [
+            {"field": key, "reason": reason}
+            for key, value in values.items()
+            if (reason := problemWith(key, value)) is not None
+        ]
+        if errors:
+            raise ValidationError(errors[0]["reason"], data={"errors": errors})
+        async with transaction(self.session):
+            current = await self.settings.lockValues(sorted(values))
+            changes = changedFields(current, values)
+            now = nowUtc()
+            for key in changes:
+                write = SettingWrite(key=key, value=values[key], userId=actor.userId, at=now)
+                await self.settings.write(write)
+            if changes:
+                entry = AuditEntry(
+                    action=ACTION_SETTINGS_UPDATE,
+                    entityType=ENTITY_SETTINGS,
+                    entityId=None,
+                    summary=summaryOf(changes),
+                    changes=changes,
+                )
+                await self.audit.record(actor, entry)
+            rows = await self.settings.listRows()
+        return settingsOut(rows)
+
+
+# Why the value can't be saved for this key, or None when it can.
+def problemWith(key: str, value: Any) -> str | None:
+    rule = SETTING_RULES.get(key)
+    if rule is None:
+        return "Unknown setting"
+    if rule.kind == SETTING_BOOL:
+        return None if isinstance(value, bool) else "Must be true or false"
+    if rule.kind in (SETTING_INT, SETTING_NUMBER):
+        return numberProblem(rule, value)
+    if not isinstance(value, str):
+        return "Must be text"
+    if rule.kind == SETTING_CHOICE:
+        return None if value in rule.choices else f"Must be one of: {', '.join(rule.choices)}"
+    return textProblem(rule, value)
+
+
+def numberProblem(rule: SettingRule, value: Any) -> str | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return "Must be a number"
+    if rule.kind == SETTING_INT and not isinstance(value, int):
+        return "Must be a whole number"
+    if rule.minimum is not None and value < rule.minimum:
+        return f"Must be at least {rule.minimum:g}"
+    if rule.maximum is not None and value > rule.maximum:
+        return f"Must be at most {rule.maximum:g}"
+    return None
+
+
+def textProblem(rule: SettingRule, value: str) -> str | None:
+    if not value.strip():
+        return "Must not be empty"
+    if rule.maxLength is not None and len(value) > rule.maxLength:
+        return f"Must be at most {rule.maxLength} characters"
+    if rule.pattern is not None and re.fullmatch(rule.pattern, value) is None:
+        return "Is not in the right format"
+    return None
+
+
+# "Changed quiet_hours from '21:00-07:00' to '22:00-06:00'", or the keys changed.
+def summaryOf(changes: dict[str, Any]) -> str:
+    if len(changes) == 1:
+        [(key, change)] = changes.items()
+        return f"Changed {key} from {change['old']!r} to {change['new']!r}"
+    keys = sorted(changes)
+    named = ", ".join(keys[:SUMMARY_MAX_KEYS])
+    more = len(keys) - SUMMARY_MAX_KEYS
+    return f"Changed {len(keys)} settings: {named}" + (f" and {more} more" if more > 0 else "")
+
+
+def settingsOut(rows: Sequence[SettingRow]) -> SettingsOut:
+    items = [settingOut(row) for row in rows if row.setting.key in SETTING_RULES]
+    changed = [item for item in items if item.updatedBy is not None]
+    last = max(changed, key=lambda item: item.updatedAt, default=None)
+    lastChange = None
+    if last is not None and last.updatedBy is not None:
+        lastChange = LastChangeOut(at=last.updatedAt, by=last.updatedBy)
+    return SettingsOut(items=items, lastChange=lastChange)
+
+
+def settingOut(row: SettingRow) -> SettingOut:
+    setting, rule = row.setting, SETTING_RULES[row.setting.key]
+    updatedBy = None
+    if setting.updatedBy is not None:
+        updatedBy = PersonOut(id=setting.updatedBy, fullName=row.updatedByName or "")
+    return SettingOut(
+        key=setting.key,
+        value=setting.value,
+        description=setting.description,
+        kind=rule.kind,
+        minimum=rule.minimum,
+        maximum=rule.maximum,
+        maxLength=rule.maxLength,
+        choices=list(rule.choices),
+        updatedAt=setting.updatedAt,
+        updatedBy=updatedBy,
+    )

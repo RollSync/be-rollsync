@@ -1,0 +1,129 @@
+# Who gets a notice on which channel, when quiet hours hold it back, how
+# failed sends are retried, and that every email template renders.
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from app.constants.const_auth import NEW_DEVICE_LOOKBACK_DAYS, SESSION_RETENTION_DAYS
+from app.constants.const_notify import OUTBOX_MAX_ATTEMPTS
+from app.dependencies.deps_notify import TEMPLATES_PATH, buildTemplateRenderer
+from app.services.service_channels import ChannelSendError, OutboundMessage
+from app.services.service_notify import ChannelChoices, Recipient, Route, quietUntil, routesFor
+from app.services.service_outbox import failed
+
+IST = ZoneInfo("Asia/Kolkata")
+WITH_WHATSAPP = Recipient(
+    userId=1, email="a@example.com", phone="+919812345678", whatsappOptedIn=True
+)
+EMAIL_ROUTE = Route(channel="email", address="a@example.com")
+WHATSAPP_ROUTE = Route(channel="whatsapp", address="+919812345678")
+
+# Sample values for each email template (every value the template reads).
+TEMPLATE_SAMPLES = {
+    "security_new_device": {
+        "ip": "203.0.113.9",
+        "device": "<b>Firefox</b>",
+        "at": "2026-12-21T10:50:00Z",
+    },
+    "security_mfa_reset": {"email": "a@example.com", "at": "2026-12-21T10:50:00Z"},
+}
+
+
+def at(hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, 21, hour, minute, tzinfo=IST)
+
+
+@pytest.mark.parametrize(
+    ("now", "window", "expected"),
+    [
+        (at(22), "21:00-07:00", datetime(2026, 12, 22, 7, 0, tzinfo=IST)),
+        (at(3), "21:00-07:00", at(7)),
+        (at(7), "21:00-07:00", None),
+        (at(12), "21:00-07:00", None),
+        (at(13, 30), "13:00-14:00", at(14)),
+        (at(14), "13:00-14:00", None),
+        (at(12), "00:00-00:00", None),
+    ],
+)
+def testQuietUntil(now: datetime, window: str, expected: datetime | None) -> None:
+    assert quietUntil(now, window) == expected
+
+
+def testEmailIsOnAndWhatsAppOffByDefault() -> None:
+    assert routesFor(WITH_WHATSAPP, ChannelChoices(urgent=False, saved={})) == [EMAIL_ROUTE]
+
+
+def testUrgentKindsGoByEmailEvenWhenTurnedOff() -> None:
+    choices = ChannelChoices(urgent=True, saved={"email": False})
+    assert routesFor(WITH_WHATSAPP, choices) == [EMAIL_ROUTE]
+
+
+def testWhatsAppNeedsPhoneOptInAndChoice() -> None:
+    wanted = ChannelChoices(urgent=False, saved={"email": False, "whatsapp": True})
+    assert routesFor(WITH_WHATSAPP, wanted) == [WHATSAPP_ROUTE]
+    notOptedIn = Recipient(userId=1, email="a@example.com", phone="+919812345678")
+    assert routesFor(notOptedIn, wanted) == []
+
+
+def message(attempts: int) -> OutboundMessage:
+    return OutboundMessage(
+        rowId=1,
+        channel="email",
+        template="t",
+        toAddress="a@example.com",
+        subject="s",
+        payload={},
+        attempts=attempts,
+    )
+
+
+@pytest.mark.parametrize(("attempts", "gapMinutes"), [(1, 1), (2, 2), (3, 4), (7, 64)])
+def testRetriesWaitLongerEachTime(attempts: int, gapMinutes: int) -> None:
+    before = datetime.now(UTC)
+    result = failed(message(attempts), ChannelSendError("busy", permanent=False))
+    assert result.status == "pending"
+    gap = result.at - before
+    assert timedelta(minutes=gapMinutes) <= gap < timedelta(minutes=gapMinutes, seconds=5)
+
+
+def testTheLastTryOrAPermanentErrorIsDead() -> None:
+    temporary = ChannelSendError("busy", permanent=False)
+    assert failed(message(OUTBOX_MAX_ATTEMPTS), temporary).status == "dead"
+    assert failed(message(1), ChannelSendError("bad address", permanent=True)).status == "dead"
+
+
+def testSessionsAreKeptAsLongAsTheNewDeviceCheckLooksBack() -> None:
+    assert SESSION_RETENTION_DAYS >= NEW_DEVICE_LOOKBACK_DAYS
+
+
+def emailTemplates() -> list[str]:
+    return sorted(
+        path.stem for path in (TEMPLATES_PATH / "email").glob("*.txt") if path.stem[0] != "_"
+    )
+
+
+def testEveryEmailTemplateHasSamples() -> None:
+    assert emailTemplates() == sorted(TEMPLATE_SAMPLES)
+    for name in emailTemplates():
+        assert Path(TEMPLATES_PATH / "email" / f"{name}.html").exists()
+
+
+@pytest.mark.parametrize("name", sorted(TEMPLATE_SAMPLES))
+def testEveryEmailTemplateRenders(name: str) -> None:
+    renderer = buildTemplateRenderer("Asia/Kolkata")
+    context = {**TEMPLATE_SAMPLES[name], "subject": "Subject", "appUrl": "https://app.example"}
+    text = renderer.render(f"email/{name}.txt", context)
+    html = renderer.render(f"email/{name}.html", context)
+    assert "21 Dec 2026, 4:20 PM IST" in text
+    assert "21 Dec 2026, 4:20 PM IST" in html
+
+
+def testValuesAreEscapedInHtmlEmails() -> None:
+    renderer = buildTemplateRenderer("Asia/Kolkata")
+    context = {**TEMPLATE_SAMPLES["security_new_device"], "subject": "S", "appUrl": "https://a"}
+    html = renderer.render("email/security_new_device.html", context)
+    assert "&lt;b&gt;Firefox&lt;/b&gt;" in html
+    assert "<b>Firefox" not in html

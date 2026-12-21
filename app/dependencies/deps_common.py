@@ -8,22 +8,38 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants.const_notify import LIVE_CHANNELS
 from app.core.auth import SessionCookie
 from app.core.config import Settings
 from app.core.database import getSession
 from app.core.ratelimit import SlidingWindowLimiter
 from app.repositories.repo_audit import AuditRepository
+from app.repositories.repo_notify_prefs import NotifyPrefRepository
 from app.repositories.repo_outbox import OutboxRepository
 from app.repositories.repo_sessions import SessionRepository
 from app.repositories.repo_settings import SettingsRepository
-from app.services.service_audit import AuditService, AuditServiceInf
-from app.services.service_notify import NotifyService, NotifyServiceInf
+from app.services.service_audit import (
+    AuditLogService,
+    AuditLogServiceDependencies,
+    AuditLogServiceInf,
+    AuditService,
+    AuditServiceInf,
+)
+from app.services.service_notify import (
+    NotifyService,
+    NotifyServiceDependencies,
+    NotifyServiceInf,
+)
 from app.services.service_sessions import (
     SessionService,
     SessionServiceDependencies,
     SessionServiceInf,
 )
-from app.services.service_settings import SettingsService, SettingsServiceInf
+from app.services.service_settings import (
+    SettingsService,
+    SettingsServiceDependencies,
+    SettingsServiceInf,
+)
 
 DbSession = Annotated[AsyncSession, Depends(getSession)]
 
@@ -50,12 +66,32 @@ def getAuditService(session: DbSession) -> AuditServiceInf:
     return AuditService(AuditRepository(session))
 
 
+def getAuditLogService(session: DbSession) -> AuditLogServiceInf:
+    return AuditLogService(
+        AuditLogServiceDependencies(session=session, audit=AuditRepository(session))
+    )
+
+
 def getSettingsService(session: DbSession) -> SettingsServiceInf:
-    return SettingsService(SettingsRepository(session))
+    return SettingsService(
+        SettingsServiceDependencies(
+            session=session,
+            settings=SettingsRepository(session),
+            audit=getAuditService(session),
+        )
+    )
 
 
-def getNotifyService(session: DbSession) -> NotifyServiceInf:
-    return NotifyService(OutboxRepository(session))
+def getNotifyService(session: DbSession, settings: AppSettings) -> NotifyServiceInf:
+    return NotifyService(
+        NotifyServiceDependencies(
+            outbox=OutboxRepository(session),
+            prefs=NotifyPrefRepository(session),
+            settings=getSettingsService(session),
+            liveChannels=LIVE_CHANNELS,
+            timezone=settings.timezone,
+        )
+    )
 
 
 def getSessionService(

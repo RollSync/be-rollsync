@@ -2,9 +2,9 @@
 # SQL only and never commit: the service decides when a transaction ends.
 
 from collections.abc import Sequence
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
-from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy import ColumnElement, CursorResult, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PageParams, PageResult
@@ -48,3 +48,8 @@ class BaseRepository[ModelT: Base]:
         await self.session.flush()
         await self.session.refresh(row)
         return row
+
+
+# How many rows an UPDATE or DELETE touched.
+def rowCount(result: Any) -> int:
+    return cast(CursorResult[Any], result).rowcount

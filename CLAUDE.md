@@ -256,9 +256,11 @@ Hard prohibitions. If a change needs one of these, the design is wrong — stop 
 
 ## 15. Background Jobs
 
-- A job is a `ScheduledJob(name, trigger, run)` in `jobs/job_<area>.py`, listed in `JOBS` in `worker.py`, and run by `JobRunner.runLocked` under its own advisory lock. Its `run` calls one service method with the session it is given.
+- A job is a `ScheduledJob(name, trigger, run)` built by a factory in `jobs/job_<area>.py`, listed in `buildJobs()` in `worker.py`, and run by `JobRunner.runLocked` under its own advisory lock. Its `run` builds its service (builders in `dependencies/`, never repositories directly) and calls one method with the session it is given.
 - Every job is safe to run twice and logs its outcome. Job names are camelCase (`expireHolds`, `outboxDispatch`, `snapshotStock`).
-- Emails are never sent inside a request: the service writes an outbox row in its transaction and the `outboxDispatch` job sends it.
+- Messages are never sent inside a request: the service calls `NotifyService.queue(recipient, Notice(...))` in its transaction (one outbox row per channel the user gets that kind on) and the `outboxDispatch` job sends it.
+- A new message = a kind in `notification_kinds` (migration), a `TEMPLATE_*` constant, and `app/templates/email/<template>.txt` + `.html` (add its sample values to `TEMPLATE_SAMPLES` in `tests/unit/services/test_notify_rules.py`). A new channel = one `ChannelSender` class registered in `buildChannelRegistry` and added to `LIVE_CHANNELS`; a new email provider = one `Mailer` adapter in `pkg/mail`.
+- Never hold a transaction open while calling a provider: claim in one short transaction, send, then record in another.
 
 ## 16. Adding a New Feature (Checklist)
 

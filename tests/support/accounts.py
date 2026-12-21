@@ -35,6 +35,15 @@ class SeededUser:
     totpSecret: str | None
 
 
+# The full name a seeded user gets: "staff@example.com" -> "Staff".
+def nameFor(email: str) -> str:
+    return email.split("@")[0].title()
+
+
+def nameOf(user: SeededUser) -> str:
+    return nameFor(user.email)
+
+
 # Database access for tests, outside the app.
 class DbProbe:
     def __init__(self, url: str, mfaKey: str) -> None:
@@ -68,7 +77,7 @@ class DbProbe:
             "(email, full_name, role, password_hash, is_active, must_change_password) "
             "VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
             seed.email,
-            seed.email.split("@")[0].title(),
+            nameFor(seed.email),
             seed.role,
             hashPassword(seed.password),
             seed.isActive,

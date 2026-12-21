@@ -1,0 +1,10 @@
+An admin turned off two-factor sign-in on your RollSync account ({{ email }}) on {{ at | localTime }}. You have been signed out everywhere.
+
+The next time you sign in you'll be asked to set it up again with your authenticator app.
+
+If you didn't ask for this, tell an admin straight away.
+
+Sign in: {{ appUrl }}/login
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

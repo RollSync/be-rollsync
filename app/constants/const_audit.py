@@ -38,3 +38,6 @@ MFA_AUDIT_SUMMARIES = MappingProxyType(
         ACTION_RECOVERY_CODE_USED: "Signed in with a recovery code",
     }
 )
+
+ENTITY_SETTINGS = "settings"
+ACTION_SETTINGS_UPDATE = "settings.update"
