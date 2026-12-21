@@ -18,7 +18,7 @@ from app.constants.const_audit import (
     ENTITY_USER,
 )
 from app.constants.const_auth import UNKNOWN_CLIENT_IP
-from app.constants.const_notify import SUBJECT_NEW_DEVICE
+from app.constants.const_notify import SUBJECT_NEW_DEVICE, TEMPLATE_NEW_DEVICE
 from app.core.auth import Actor, AuthContext, ClientInfo, StageFacts, stageOf
 from app.core.database import transaction
 from app.core.errors.domain import ResourceNotFound, ValidationError
@@ -42,7 +42,7 @@ from app.schemas.schema_auth import (
     SessionOut,
 )
 from app.services.service_audit import AuditEntry, AuditServiceInf
-from app.services.service_notify import NotifyServiceInf, Recipient, SecurityAlert
+from app.services.service_notify import NotifyServiceInf, SecurityAlert, recipientOf
 from app.services.service_sessions import IssuedSession, NewSession, SessionServiceInf
 from app.services.service_users import FailedLogin, LoginKey, UserServiceInf
 
@@ -191,8 +191,13 @@ class AuthService(AuthServiceInf):
             "device": facts.client.userAgent,
             "at": formatRfc3339(nowUtc()),
         }
-        alert = SecurityAlert(subject=SUBJECT_NEW_DEVICE, auditId=auditId, details=details)
-        await self.notify.queueSecurityAlert(Recipient(userId=user.id, email=user.email), alert)
+        alert = SecurityAlert(
+            template=TEMPLATE_NEW_DEVICE,
+            subject=SUBJECT_NEW_DEVICE,
+            auditId=auditId,
+            details=details,
+        )
+        await self.notify.queueSecurityAlert(recipientOf(user), alert)
 
     async def meForToken(self, token: str, request: LoginRequest) -> MeOut:
         return self.me(await self.authenticate(token, request.client.ip))

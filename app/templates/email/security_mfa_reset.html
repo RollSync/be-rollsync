@@ -1,0 +1,7 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;">An admin turned off two-factor sign-in on your RollSync account ({{ email }}) on {{ at | localTime }}. You have been signed out everywhere.</p>
+<p style="margin:0 0 12px;">The next time you sign in you'll be asked to set it up again with your authenticator app.</p>
+<p style="margin:0;">If you didn't ask for this, tell an admin straight away.</p>
+<p style="margin:16px 0 0;"><a href="{{ appUrl }}/login" style="color:#1d5fd1;">Sign in to RollSync</a></p>
+{% endblock %}

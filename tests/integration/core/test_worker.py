@@ -1,0 +1,24 @@
+# The worker schedules every job, and sends on exactly the live channels.
+
+from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
+
+from app.constants.const_notify import LIVE_CHANNELS
+from app.core.config import Settings
+from app.core.database import Database
+from app.core.logs import getLogger
+from app.dependencies.deps_notify import buildChannelRegistry, buildSendingKit
+from app.worker import buildJobs
+
+
+def testTheWorkerSchedulesTheOutboxAndTheCleanup(settings: Settings) -> None:
+    jobs = {job.name: job for job in buildJobs(settings)}
+    assert set(jobs) == {"outboxDispatch", "cleanup"}
+    assert isinstance(jobs["outboxDispatch"].trigger, IntervalTrigger)
+    assert isinstance(jobs["cleanup"].trigger, CronTrigger)
+
+
+async def testTheSendersMatchTheLiveChannels(settings: Settings, database: Database) -> None:
+    kit = buildSendingKit(settings, getLogger("test.worker"))
+    async with database.sessionFactory() as session:
+        assert buildChannelRegistry(session, kit).channels() == LIVE_CHANNELS

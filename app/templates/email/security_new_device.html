@@ -1,0 +1,11 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;">Your RollSync account was just signed in from a browser or network it hasn't used in the last 90 days.</p>
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;font-size:14px;">
+<tr><td style="padding:2px 16px 2px 0;color:#5b636d;">When</td><td>{{ at | localTime }}</td></tr>
+<tr><td style="padding:2px 16px 2px 0;color:#5b636d;">IP address</td><td>{{ ip }}</td></tr>
+<tr><td style="padding:2px 16px 2px 0;color:#5b636d;">Browser</td><td>{{ device or "Unknown" }}</td></tr>
+</table>
+<p style="margin:0 0 12px;">If this was you, there's nothing to do.</p>
+<p style="margin:0;">If it wasn't, <a href="{{ appUrl }}/account" style="color:#1d5fd1;">sign out every device and change your password</a> now, then tell an admin.</p>
+{% endblock %}

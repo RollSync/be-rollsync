@@ -1,7 +1,7 @@
--- Email: the kinds of email the app sends, each user's preferences, the
+-- Notifications: the kinds of message the app sends, each user's per-channel preferences, the
 -- transactional outbox the worker sends from, and open alerts.
 
--- The kinds of email the app sends. One list, used by preferences, the outbox and alerts.
+-- The kinds of message the app sends. One list, used by preferences, the outbox and alerts.
 CREATE TABLE IF NOT EXISTS notification_kinds (
     kind        TEXT     PRIMARY KEY,
     -- ignores quiet hours; admins always get it
@@ -27,44 +27,56 @@ INSERT INTO notification_kinds (kind, is_urgent, is_alert, description) VALUES
 ON CONFLICT (kind) DO NOTHING;
 
 
--- What each user wants by email. No row = the default (on); admins always get urgent kinds.
+-- What each user wants, per channel. No row = the default (email on, WhatsApp off); urgent kinds
+-- always go by email.
 CREATE TABLE IF NOT EXISTS notification_prefs (
     user_id    BIGINT       NOT NULL REFERENCES users (id),
     kind       TEXT         NOT NULL REFERENCES notification_kinds (kind),
-    email      BOOLEAN      NOT NULL,
+    channel    TEXT         NOT NULL CHECK (channel IN ('email', 'whatsapp')),
+    enabled    BOOLEAN      NOT NULL,
     updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
-    PRIMARY KEY (user_id, kind)
+    PRIMARY KEY (user_id, kind, channel)
 );
 
 
--- Transactional outbox: written in the same transaction as the change that causes the email,
--- sent later by the worker (SES or SMTP). At least once: a rare duplicate, never a loss.
+-- Transactional outbox: written in the same transaction as the change that causes the message,
+-- sent later by the worker through the channel's sender (email: SES or SMTP; WhatsApp later).
+-- At least once: a rare duplicate, never a loss.
 CREATE TABLE IF NOT EXISTS notification_outbox (
     id              BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind            TEXT         NOT NULL REFERENCES notification_kinds (kind),
+    channel         TEXT         NOT NULL DEFAULT 'email' CHECK (channel IN ('email', 'whatsapp')),
+    -- the template that renders it: 'security_new_device', 'hold_expiring' …
+    template        TEXT         NOT NULL CHECK (template ~ '^[a-z][a-z0-9_]*$'),
     -- NULL = not a user (a customer's offer email)
     to_user_id      BIGINT       REFERENCES users (id),
-    -- resolved when the row is written
-    to_email        TEXT         NOT NULL,
+    -- resolved when the row is written: an email address, or an E.164 phone for WhatsApp
+    to_address      TEXT         NOT NULL,
+    -- the email subject; for WhatsApp a short title for the log
     subject         TEXT         NOT NULL,
     -- template data, links, attachment file keys
     payload         JSONB        NOT NULL,
-    -- the same email is never queued twice: 'alert:42', 'digest:2026-12-19:user:5', 'offer:18:send:1'
+    -- the same message is never queued twice: 'alert:42:email', 'digest:2026-12-19:user:5'
     dedupe_key      TEXT         NOT NULL UNIQUE,
-    status          TEXT         NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sending', 'sent', 'dead')),
+    -- expired = not sent before expires_at, so no longer worth sending
+    status          TEXT         NOT NULL DEFAULT 'pending'
+                                 CHECK (status IN ('pending', 'sending', 'sent', 'dead', 'expired')),
     attempts        SMALLINT     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     -- when the worker may (re)try: now, after quiet hours, after back-off, or after a 'sending'
     -- lease runs out (a worker that crashed mid-send)
     next_attempt_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    -- NULL = always worth sending; otherwise a message still unsent at this time is dropped
+    expires_at      TIMESTAMPTZ,
     last_error      TEXT,
-    -- SES message id
+    -- the provider's message id (SES, WhatsApp)
     provider_msg_id TEXT,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     sent_at         TIMESTAMPTZ,
 
     CHECK ((status = 'sent') = (sent_at IS NOT NULL)),
-    CHECK (status <> 'dead' OR last_error IS NOT NULL)
+    CHECK (status <> 'dead' OR last_error IS NOT NULL),
+    CHECK (expires_at IS NULL OR expires_at > created_at)
 );
 
 -- The worker's poll (only due rows are in this index, so it stays tiny):
@@ -75,13 +87,17 @@ CREATE INDEX IF NOT EXISTS notification_outbox_due_idx
     ON notification_outbox (next_attempt_at)
     WHERE status IN ('pending', 'sending');
 
--- A user's emails, newest first.
+-- A user's messages, newest first.
 CREATE INDEX IF NOT EXISTS notification_outbox_user_idx
     ON notification_outbox (to_user_id, created_at DESC);
 
--- Emails that gave up.
+-- Messages that gave up.
 CREATE INDEX IF NOT EXISTS notification_outbox_dead_idx
     ON notification_outbox (created_at) WHERE status = 'dead';
+
+-- Finished messages, for the nightly clean-up.
+CREATE INDEX IF NOT EXISTS notification_outbox_done_idx
+    ON notification_outbox (created_at) WHERE status IN ('sent', 'expired');
 
 
 -- "Send once until it recovers": one open row per alert subject. When the condition clears

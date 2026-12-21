@@ -13,6 +13,8 @@ from pydantic_settings import SettingsConfigDict
 from testcontainers.community.postgres import PostgresContainer
 
 from app.core.config import Settings
+from app.core.database import Database
+from app.core.logs import getLogger
 from app.main import createApp
 from tests.support.accounts import DbProbe, SeededUser, UserSeed, signIn
 from tests.support.database import cloneTemplate, createTemplate, dropDatabase
@@ -95,6 +97,14 @@ def client(newClient: ClientFactory) -> AsyncClient:
 @pytest.fixture
 def db(settings: Settings) -> DbProbe:
     return DbProbe(settings.databaseUrl, settings.mfaEncryptionKey.get_secret_value())
+
+
+# The app's own database pool, for tests that call services directly.
+@pytest.fixture
+async def database(settings: Settings) -> AsyncIterator[Database]:
+    instance = Database(settings, getLogger("test.database"))
+    yield instance
+    await instance.dispose()
 
 
 @pytest.fixture

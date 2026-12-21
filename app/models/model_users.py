@@ -21,6 +21,8 @@ class User(IdMixin, TimestampMixin, Base):
     isActive: Mapped[bool] = mapped_column("is_active", default=True)
     mustChangePassword: Mapped[bool] = mapped_column("must_change_password", default=True)
     lastLoginAt: Mapped[datetime | None] = mapped_column("last_login_at")
+    phone: Mapped[str | None]
+    whatsappOptInAt: Mapped[datetime | None] = mapped_column("whatsapp_opt_in_at")
 
 
 # One signed-in browser or phone. Only the SHA-256 of the cookie token is kept.

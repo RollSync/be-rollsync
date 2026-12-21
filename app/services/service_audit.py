@@ -7,9 +7,16 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.auth import Actor
+from app.core.database import transaction
+from app.core.errors.domain import ValidationError
+from app.core.pagination import Page, PageParams, PageResult
 from app.models.model_audit import AuditLog
-from app.repositories.repo_audit import AuditRepositoryInf
+from app.repositories.repo_audit import AuditRepositoryInf, AuditRow
+from app.schemas.schema_audit import AuditFilters, AuditOut
+from app.schemas.schema_common import PersonOut
 
 
 @dataclass(frozen=True)
@@ -60,3 +67,58 @@ def jsonValue(value: Any) -> Any:
     if isinstance(value, datetime):
         return value.isoformat()
     return value
+
+
+@dataclass(frozen=True)
+class AuditLogServiceDependencies:
+    session: AsyncSession
+    audit: AuditRepositoryInf
+
+
+class AuditLogServiceInf(ABC):
+    @abstractmethod
+    async def listEntries(self, filters: AuditFilters, params: PageParams) -> Page[AuditOut]: ...
+
+
+# Reads the audit log for the admin's Audit log screen.
+class AuditLogService(AuditLogServiceInf):
+    def __init__(self, deps: AuditLogServiceDependencies) -> None:
+        self.session = deps.session
+        self.audit = deps.audit
+
+    # Raises ValidationError for a filter that can't match anything sensible.
+    async def listEntries(self, filters: AuditFilters, params: PageParams) -> Page[AuditOut]:
+        ensureFiltersMakeSense(filters)
+        async with transaction(self.session):
+            result = await self.audit.pageEntries(filters, params)
+        items = [toAuditOut(row) for row in result.items]
+        return Page[AuditOut].build(PageResult(items=items, total=result.total), params)
+
+
+def ensureFiltersMakeSense(filters: AuditFilters) -> None:
+    if filters.system and filters.userId is not None:
+        raise fieldError("userId", "Choose a user or the system, not both")
+    if filters.since and filters.until and filters.since >= filters.until:
+        raise fieldError("until", "Must be after the start")
+
+
+def fieldError(field: str, reason: str) -> ValidationError:
+    return ValidationError(reason, data={"errors": [{"field": field, "reason": reason}]})
+
+
+def toAuditOut(row: AuditRow) -> AuditOut:
+    entry = row.entry
+    user = None
+    if entry.userId is not None:
+        user = PersonOut(id=entry.userId, fullName=row.userName or "")
+    return AuditOut(
+        id=entry.id,
+        at=entry.at,
+        user=user,
+        action=entry.action,
+        entityType=entry.entityType,
+        entityId=entry.entityId,
+        summary=entry.summary,
+        changes=entry.changes,
+        ip=str(entry.ip) if entry.ip is not None else None,
+    )
