@@ -29,6 +29,7 @@ TEMPLATE_SAMPLES = {
         "at": "2026-12-21T10:50:00Z",
     },
     "security_mfa_reset": {"email": "a@example.com", "at": "2026-12-21T10:50:00Z"},
+    "test_email": {"at": "2026-12-21T10:50:00Z"},
 }
 
 

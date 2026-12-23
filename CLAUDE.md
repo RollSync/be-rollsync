@@ -18,6 +18,7 @@ Run from the repo root:
 - `uv run uvicorn app.main:createApp --factory --reload` — run the API (docs at `/api/docs` locally).
 - `uv run python -m app.worker` — run the scheduled jobs.
 - `uv run python -m app.migrate` — apply pending SQL migrations.
+- `uv run python -m app.export_openapi --out ../fe-rollsync/openapi/openapi.json` — write the OpenAPI document (no server or database needed); the frontend's `yarn api:update` runs it and regenerates its types.
 - `uv run python -m app.cli create-admin --email … --name …` — add an admin (asks for the password); `… reset-2fa --email …` — turn off a user's 2FA. Both are audited as the system.
 - `uv run ruff check . && uv run ruff format --check . && uv run mypy app tests && uv run lint-imports && uv run pytest` — the checks CI runs. Tests need Docker (testcontainers starts a real Postgres). Locally the app needs a Postgres 16 that `DATABASE_URL` points at.
 
@@ -273,7 +274,8 @@ Hard prohibitions. If a change needs one of these, the design is wrong — stop 
 7. Router in `routes/route_<area>.py` with a permission on every route; mount it in `api/v1.py`.
 8. Jobs (if any) in `jobs/job_<area>.py`, listed in `worker.py`.
 9. Tests: service with fakes, repository against Postgres, routes through the app.
-10. Re-read the final diff: wiring complete end to end, no duplicated logic, no dead code, all checks pass.
+10. If the API changed, run `yarn api:update` in fe-rollsync so its types match.
+11. Re-read the final diff: wiring complete end to end, no duplicated logic, no dead code, all checks pass.
 
 ## 17. Evolving This Guide
 

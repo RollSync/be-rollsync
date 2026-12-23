@@ -27,8 +27,11 @@ while screen recording.
 | Forced password change | Every user created by an admin sets their own password at first sign-in |
 | Step-up dialog | Risky actions ask for a fresh 2FA code if the last one is older than 15 minutes |
 | Your account | Signed-in devices (sign one out, or all others), new recovery codes, change password |
-| Users (16) | Add a user (temporary password shown once), change role (permissions gained and lost shown), reset password, unlock, reset 2FA, deactivate |
+| Users (16) | Add a user (temporary password shown once), change role (permissions gained and lost shown), reset password, reset 2FA, deactivate. A locked user shows "Locked until …" and an Unlock button |
 | Master data (15) | Customers, suppliers, films and treatments: list, search, add, edit |
+| Audit log (17) | Who did what and when, newest first: filter by date, user or system, area and text; open a row to see before → after and the IP |
+| Settings (18) | Holds & dispatch, Receiving, Offers, Email and Security settings; every value checked; saving asks for a fresh 2FA code; "last changed by" |
+| My email alerts (33) | Your account → Email alerts: choose which alerts you get (urgent ones are locked on), the daily summary, and "Send me a test email" |
 | App shell | Sidebar filtered by role (admin, staff, viewer), top bar, roll search box (search itself not built yet) |
 
 ### Emails (to the local Mailpit inbox, sent by the worker)
@@ -37,23 +40,17 @@ while screen recording.
 |---|---|
 | New sign-in to your RollSync account | A user signs in from a browser or network they haven't used in the last 90 days, and they've signed in before |
 | Two-factor sign-in was reset | An admin resets a user's 2FA |
+| Test email from RollSync | You press "Send me a test email" on My email alerts (one a minute; sent even in quiet hours) |
 
 There's no welcome email and no password-reset email: the temporary password is shown once on
 screen to the admin.
 
-### Backend only (no screen yet; use the API docs page)
-
-| API | What it does |
-|---|---|
-| `GET /api/v1/audit` | The audit log: who did what and when, with before → after changes and the IP. Filters by date, user or system, area, record, action and text |
-| `GET /api/v1/settings` | Every setting with its rule and "last changed by" |
-| `PATCH /api/v1/settings` | Change settings (needs a fresh 2FA code; every value is checked; all or nothing; audited) |
-
 ### Not built yet
 
 The Overview numbers and every stock screen (inventory, receiving, holds, packing, dispatch,
-offers, reports, labels, counts). The Audit log (17), Settings (18) and My email alerts (33) screens
-show "Coming soon".
+offers, reports, labels, counts) show "Coming soon". Alerts other than the security and test
+emails (hold ending soon, low stock, the daily summary) can be chosen on My email alerts but are
+not sent yet: the stock features that raise them come next.
 
 ---
 
@@ -219,8 +216,8 @@ Before you press record:
 2. Open these windows:
    - **VS Code**, with Terminal 3 (the worker) and Terminal 5 visible. The worker's
      `outbox message sent` lines appear live when emails go out.
-   - **Chrome** with three tabs: http://localhost:5173 (sign-in page), http://localhost:8026
-     (empty Mailpit) and http://localhost:5173/api/docs.
+   - **Chrome** with two tabs: http://localhost:5173 (sign-in page) and http://localhost:8026
+     (empty Mailpit).
    - **Safari**, closed or on a blank page, for steps 12 and 13.
 3. Type the `create-admin` command in Terminal 5 and **start recording**. Press Enter on camera.
 
@@ -230,7 +227,7 @@ starting; you can cut it in editing.
 
 **Pause the recording (or cut it in editing) when:**
 - you scan the 2FA QR code with your phone (steps 3 and 13);
-- you're waiting the ~30 seconds for an email to reach Mailpit (steps 12 and 13);
+- you're waiting the ~30 seconds for an email to reach Mailpit (steps 12, 13 and 18);
 - you're waiting a minute for the step-up window to run out (step 17).
 
 **What appears on screen:** your name and email, temporary passwords, the 2FA QR code and
@@ -282,7 +279,8 @@ shown only once.
 10. **Lockout and unlock**
     - In the incognito window, sign out, then type a **wrong password 5 times** for Demo Staff.
       The sign-in is locked for 15 minutes.
-    - As admin: **Users → Demo Staff → Unlock**. Demo Staff can sign in again right away.
+    - As admin: **Users**: Demo Staff shows **Locked until …**. Open its menu → **Unlock sign-in**.
+      Demo Staff can sign in again right away.
 11. **Admin resets a password**
     - As admin: **Users → Demo Staff → Reset password**. A new temporary password is shown once.
     - The incognito window is signed out (all of Demo Staff's sessions end). Signing in with the
@@ -310,31 +308,29 @@ shown only once.
     - **New recovery codes:** the old ones stop working.
     - **Change password.**
 
-### Part 5: audit log and settings (through the API docs page)
+### Part 5: audit log, settings and email alerts
 
-These have no screen yet. Open **http://localhost:5173/api/docs**: it uses your Chrome sign-in.
-
-16. **Audit log:** open **GET `/api/v1/audit`** → *Try it out* → *Execute*. Every action above is
-    listed, newest first: who did it (or "system"), the summary, the before → after changes and
-    the IP. Try the filters, for example `search` = `Demo`, or `system` = `true`.
-17. **Settings:**
-    - **GET `/api/v1/settings`** lists every setting with its rule.
-    - **PATCH `/api/v1/settings`** with this body changes the email sender:
-      ```json
-      { "values": { "email_from": "RollSync <alerts@rollsync.local>" } }
-      ```
-      Trigger another email (repeat step 12 or 13), and Mailpit shows the new sender.
-    - A bad value is refused with the reason, and nothing is saved:
-      ```json
-      { "values": { "hold_default_days": 0 } }
-      ```
-    - To show the step-up prompt quickly, set it to 1 minute, wait a minute, then change a
-      user's role in the app:
-      ```json
-      { "values": { "mfa_step_up_minutes": 1 } }
-      ```
-      Set it back to `15` afterwards.
-    - Run GET `/api/v1/audit` again: the settings change is there with old and new values.
+16. **Audit log** (sidebar): every action above is listed, newest first, with who did it (or
+    "System"). Open a row to see the before → after changes and the IP. Try the filters:
+    **Last 7 days**, user **Demo Staff**, area **Users**, and the search box (`Demo`).
+17. **Settings** (sidebar):
+    - **Email → Sender address:** change it to `RollSync <alerts@rollsync.local>` and **Save
+      changes**. If it asks for a 2FA code, that's the step-up check. The footer now shows
+      "Last changed by" you.
+    - Type a bad value (for example **Holds & dispatch → Default hold length** = `0`): the reason shows under
+      the field and nothing is saved. **Discard** puts the old values back.
+    - To show the step-up prompt quickly, set **Security → Fresh 2FA code lasts** to `1` minute, wait a
+      minute, then change a user's role. Set it back to `15` afterwards.
+    - Back in the **Audit log**, the settings change is there with old and new values.
+18. **My email alerts** (Your account → Email alerts):
+    - Urgent alerts (2FA change or new sign-in, and for admins dispatch review and integrity)
+      show a lock: they are always emailed.
+    - Turn **Hold expired** off and **Save**. Reload: it stays off.
+    - **Send me a test email:** Mailpit shows **"Test email from RollSync"** within about 30
+      seconds, from the new sender set in step 17. Pressing it again within the minute says to
+      wait.
+    - In the incognito window as Demo Staff (a viewer since step 8), the same page lists fewer
+      alerts: no admin-only ones.
 
 ---
 
@@ -364,7 +360,7 @@ and data are still there, so skip creating the admin.
 | A change in the API docs page is refused (403, origin) | Open the docs through http://localhost:5173/api/docs, not port 8000 |
 | A 2FA code is refused | Check the phone's clock is automatic. Each code works once; wait for the next one |
 | No email in Mailpit | Check the worker (Terminal 3) is running and wait 30 seconds. "New sign-in" only comes from a **different** browser (Safari, not another Chrome window or profile), and only for a user who has signed in before |
-| "Account locked" | Wait 15 minutes, or as admin: Users → that user → Unlock |
+| "Account locked" | Wait 15 minutes, or as admin: Users → that user → Unlock sign-in |
 | Lost your own 2FA (and recovery codes) | `.venv/bin/python -m app.cli reset-2fa --email <your email>`, then sign in and set it up again |
 | Forgot your admin password | Create another admin with `create-admin` (a different email), sign in as them, and reset your password from Users (an admin can't reset their own there; they use Change password) |
 | Want to start over | `docker compose -f dev/docker-compose.yml down -v`, then section 3 again |

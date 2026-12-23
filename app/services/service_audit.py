@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants.const_audit import AuditEntity
 from app.core.auth import Actor
 from app.core.database import transaction
 from app.core.errors.domain import ValidationError
@@ -22,7 +23,7 @@ from app.schemas.schema_common import PersonOut
 @dataclass(frozen=True)
 class AuditEntry:
     action: str
-    entityType: str
+    entityType: AuditEntity
     entityId: int | None
     summary: str
     changes: dict[str, Any] | None = None
@@ -116,7 +117,7 @@ def toAuditOut(row: AuditRow) -> AuditOut:
         at=entry.at,
         user=user,
         action=entry.action,
-        entityType=entry.entityType,
+        entityType=AuditEntity(entry.entityType),
         entityId=entry.entityId,
         summary=entry.summary,
         changes=entry.changes,

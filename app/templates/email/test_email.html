@@ -1,0 +1,6 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;">This is the test email you asked for from RollSync on {{ at | localTime }}.</p>
+<p style="margin:0 0 12px;">If you can read this, RollSync emails reach you.</p>
+<p style="margin:0;"><a href="{{ appUrl }}/account/notifications" style="color:#1d5fd1;">Choose which alerts you get</a></p>
+{% endblock %}

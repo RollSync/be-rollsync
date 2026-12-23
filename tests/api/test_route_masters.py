@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 import pytest
@@ -102,8 +103,11 @@ async def testFilmLifecycleKeepsTheName(adminClient: AsyncClient, db: DbProbe) -
     renamed = await adminClient.patch(f"{API}/films/BOPP", json={"name": "PET"})
     assert renamed.status_code == 400
     assert (await adminClient.get(f"{API}/films/NOPE")).status_code == 404
-    changes = await db.fetchval("SELECT changes FROM audit_log WHERE action = 'master.update'")
-    assert '"densityGCm3": {"new": "0.92", "old": "0.910"}' in changes
+    [entry] = await db.fetch(
+        "SELECT summary, changes FROM audit_log WHERE action = 'master.update'"
+    )
+    assert entry["summary"] == "Changed film BOPP"
+    assert json.loads(entry["changes"]) == {"densityGCm3": {"old": "0.910", "new": "0.92"}}
 
 
 @pytest.mark.parametrize(

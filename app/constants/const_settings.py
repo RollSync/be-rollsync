@@ -10,6 +10,8 @@ SETTING_SCAN_IDLE_MINUTES = "scan_idle_minutes"
 SETTING_EMAIL_FROM = "email_from"
 # Non-urgent messages wait while local time is in this window ("21:00-07:00").
 SETTING_QUIET_HOURS = "quiet_hours"
+SETTING_DIGEST_TIME = "digest_time"
+SETTING_DIGEST_ENABLED = "digest_enabled"
 
 # Value types a setting can have.
 SETTING_INT = "int"
@@ -51,8 +53,8 @@ SETTING_RULES = MappingProxyType(
         "offer_validity_days": SettingRule(SETTING_INT, minimum=1, maximum=365),
         "offer_gst_pct": PERCENT,
         "offer_terms": SettingRule(SETTING_TEXT, maxLength=2000),
-        "digest_time": SettingRule(SETTING_TIME, pattern=TIME_PATTERN),
-        "digest_enabled": SettingRule(SETTING_BOOL),
+        SETTING_DIGEST_TIME: SettingRule(SETTING_TIME, pattern=TIME_PATTERN),
+        SETTING_DIGEST_ENABLED: SettingRule(SETTING_BOOL),
         SETTING_QUIET_HOURS: SettingRule(SETTING_TIME_WINDOW, pattern=TIME_WINDOW_PATTERN),
         "alert_hold_expiring_hours": SettingRule(SETTING_INT, minimum=1, maximum=168),
         "low_stock_recover_margin_pct": PERCENT,

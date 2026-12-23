@@ -23,7 +23,8 @@ INSERT INTO notification_kinds (kind, is_urgent, is_alert, description) VALUES
     ('override_used',   false, false, 'An admin override was used'),
     ('security',        true,  false, '2FA changed or reset, or a new admin login'),
     ('digest',          false, false, 'The daily digest'),
-    ('offer',           false, false, 'An offer PDF sent to a customer')
+    ('offer',           false, false, 'An offer PDF sent to a customer'),
+    ('test',            true,  false, 'A test email a user asked for, to check emails reach them')
 ON CONFLICT (kind) DO NOTHING;
 
 

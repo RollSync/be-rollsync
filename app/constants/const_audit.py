@@ -1,13 +1,20 @@
 # Audit log actions and entity types. A new audited action adds its name here.
 
+from enum import StrEnum
 from types import MappingProxyType
 
-ENTITY_USER = "user"
-ENTITY_SESSION = "session"
-ENTITY_CUSTOMER = "customer"
-ENTITY_SUPPLIER = "supplier"
-ENTITY_FILM = "film"
-ENTITY_TREATMENT = "treatment"
+
+# What an audit entry is about (audit_log.entity_type). The audit log screen
+# filters by these, so a new audited area adds its value here.
+class AuditEntity(StrEnum):
+    USER = "user"
+    SESSION = "session"
+    CUSTOMER = "customer"
+    SUPPLIER = "supplier"
+    FILM = "film"
+    TREATMENT = "treatment"
+    SETTINGS = "settings"
+
 
 ACTION_LOGIN = "auth.login"
 ACTION_LOGOUT = "auth.logout"
@@ -39,5 +46,4 @@ MFA_AUDIT_SUMMARIES = MappingProxyType(
     }
 )
 
-ENTITY_SETTINGS = "settings"
 ACTION_SETTINGS_UPDATE = "settings.update"

@@ -5,10 +5,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.constants.const_audit import (
-    ENTITY_CUSTOMER,
-    ENTITY_FILM,
-    ENTITY_SUPPLIER,
-    ENTITY_TREATMENT,
+    AuditEntity,
 )
 from app.dependencies.deps_common import DbSession, getAuditService
 from app.models.model_masters import Customer, Film, Supplier, Treatment
@@ -31,10 +28,10 @@ from app.services.service_masters import (
 
 AuditDep = Annotated[AuditServiceInf, Depends(getAuditService)]
 
-CUSTOMERS = MasterKind(ENTITY_CUSTOMER, "Customer", Customer, CustomerOut)
-SUPPLIERS = MasterKind(ENTITY_SUPPLIER, "Supplier", Supplier, SupplierOut)
-FILMS = MasterKind(ENTITY_FILM, "Film", Film, FilmOut)
-TREATMENTS = MasterKind(ENTITY_TREATMENT, "Treatment", Treatment, TreatmentOut)
+CUSTOMERS = MasterKind(AuditEntity.CUSTOMER, "Customer", Customer, CustomerOut)
+SUPPLIERS = MasterKind(AuditEntity.SUPPLIER, "Supplier", Supplier, SupplierOut)
+FILMS = MasterKind(AuditEntity.FILM, "Film", Film, FilmOut)
+TREATMENTS = MasterKind(AuditEntity.TREATMENT, "Treatment", Treatment, TreatmentOut)
 
 
 def getCustomerService(session: DbSession, audit: AuditDep) -> MasterServiceInf[int, CustomerOut]:

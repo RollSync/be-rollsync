@@ -1,0 +1,7 @@
+This is the test email you asked for from RollSync on {{ at | localTime }}.
+
+If you can read this, RollSync emails reach you. Choose which alerts you get here:
+{{ appUrl }}/account/notifications
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

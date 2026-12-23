@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from app.constants.const_audit import AuditEntity
 from app.schemas.schema_common import ApiModel, PersonOut
 
 
@@ -15,10 +16,16 @@ class AuditFilters:
     until: datetime | None = None
     userId: int | None = None
     system: bool = False
-    entityType: str | None = None
+    entityType: AuditEntity | None = None
     action: str | None = None
     entityId: int | None = None
     search: str | None = None
+
+
+# One changed field: its value before and after (None when there was none).
+class FieldChangeOut(ApiModel):
+    old: Any
+    new: Any
 
 
 class AuditOut(ApiModel):
@@ -27,9 +34,8 @@ class AuditOut(ApiModel):
     # None = the system (a job, the command line)
     user: PersonOut | None
     action: str
-    entityType: str
+    entityType: AuditEntity
     entityId: int | None
     summary: str
-    # {field: {"old": …, "new": …}}
-    changes: dict[str, Any] | None
+    changes: dict[str, FieldChangeOut] | None
     ip: str | None
