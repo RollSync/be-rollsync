@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.constants.const_audit import ACTION_SETTINGS_UPDATE, ENTITY_SETTINGS
+from app.constants.const_audit import ACTION_SETTINGS_UPDATE, AuditEntity
 from app.constants.const_settings import (
     SETTING_BOOL,
     SETTING_CHOICE,
@@ -46,6 +46,9 @@ class SettingsServiceInf(ABC):
     async def getText(self, key: str) -> str: ...
 
     @abstractmethod
+    async def getBool(self, key: str) -> bool: ...
+
+    @abstractmethod
     async def listSettings(self) -> SettingsOut: ...
 
     @abstractmethod
@@ -71,6 +74,13 @@ class SettingsService(SettingsServiceInf):
         value = await self.settings.getValue(key)
         if not isinstance(value, str):
             raise InternalError(f"Setting {key} is missing or not text")
+        return value
+
+    # The setting as true or false. Raises InternalError when the row is missing or isn't one.
+    async def getBool(self, key: str) -> bool:
+        value = await self.settings.getValue(key)
+        if not isinstance(value, bool):
+            raise InternalError(f"Setting {key} is missing or not true/false")
         return value
 
     async def listSettings(self) -> SettingsOut:
@@ -99,7 +109,7 @@ class SettingsService(SettingsServiceInf):
             if changes:
                 entry = AuditEntry(
                     action=ACTION_SETTINGS_UPDATE,
-                    entityType=ENTITY_SETTINGS,
+                    entityType=AuditEntity.SETTINGS,
                     entityId=None,
                     summary=summaryOf(changes),
                     changes=changes,

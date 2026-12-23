@@ -10,7 +10,7 @@ from typing import Any
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.constants.const_audit import ACTION_MASTER_CREATE, ACTION_MASTER_UPDATE
+from app.constants.const_audit import ACTION_MASTER_CREATE, ACTION_MASTER_UPDATE, AuditEntity
 from app.core.auth import Actor
 from app.core.database import transaction
 from app.core.errors.domain import ConflictError, ResourceNotFound
@@ -25,7 +25,7 @@ from app.services.service_audit import AuditEntry, AuditServiceInf, changedField
 # the name used in messages, and its row and output types.
 @dataclass(frozen=True)
 class MasterKind[RowT, OutT: BaseModel]:
-    entityType: str
+    entityType: AuditEntity
     label: str
     rowType: type[RowT]
     outType: type[OutT]
@@ -128,8 +128,8 @@ class PartyService[PartyT: (Customer, Supplier), OutT: BaseModel](MasterServiceI
             raise ConflictError(f"A {self.kind.label.lower()} with this name already exists")
 
 
-# Films and treatments. The audit log keeps the name in the summary and
-# changes (its entity_id column holds numeric ids only).
+# Films and treatments. Their key is the name, which the audit log keeps in
+# the summary (its entity_id column holds numeric ids only).
 class NamedService[NamedT: (Film, Treatment), OutT: BaseModel](MasterServiceInf[str, OutT]):
     def __init__(self, dependencies: NamedServiceDependencies[NamedT, OutT]) -> None:
         self.session = dependencies.session
@@ -161,7 +161,6 @@ class NamedService[NamedT: (Film, Treatment), OutT: BaseModel](MasterServiceInf[
                 entityType=self.kind.entityType,
                 entityId=None,
                 summary=f"Added {self.kind.label.lower()} {row.name}",
-                changes={"name": row.name},
             )
             await self.audit.record(actor, entry)
             return self.kind.outType.model_validate(row)
@@ -180,7 +179,7 @@ class NamedService[NamedT: (Film, Treatment), OutT: BaseModel](MasterServiceInf[
                     entityType=self.kind.entityType,
                     entityId=None,
                     summary=f"Changed {self.kind.label.lower()} {row.name}",
-                    changes={"name": row.name, **changes},
+                    changes=changes,
                 )
                 await self.audit.record(actor, entry)
             return self.kind.outType.model_validate(await self.rows.reload(row))

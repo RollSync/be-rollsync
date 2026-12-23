@@ -12,8 +12,8 @@ from app.constants.const_audit import (
     ACTION_MFA_RESET,
     ACTION_RECOVERY_CODE_USED,
     ACTION_RECOVERY_CODES,
-    ENTITY_USER,
     MFA_AUDIT_SUMMARIES,
+    AuditEntity,
 )
 from app.constants.const_auth import RECOVERY_CODE_COUNT
 from app.constants.const_notify import SUBJECT_MFA_RESET, TEMPLATE_MFA_RESET
@@ -220,7 +220,7 @@ class MfaService(MfaServiceInf):
 
 def mfaEntry(action: str, userId: int) -> AuditEntry:
     summary = MFA_AUDIT_SUMMARIES[action]
-    return AuditEntry(action=action, entityType=ENTITY_USER, entityId=userId, summary=summary)
+    return AuditEntry(action=action, entityType=AuditEntity.USER, entityId=userId, summary=summary)
 
 
 def wrongCode() -> ValidationError:

@@ -5,6 +5,15 @@ from types import MappingProxyType
 
 # Notification kinds (rows of notification_kinds) the code queues.
 KIND_SECURITY = "security"
+KIND_TEST = "test"
+
+# Kinds that only concern admins (approvals, swaps, overrides, integrity):
+# other roles don't see them on My email alerts.
+ADMIN_ONLY_KINDS = frozenset(
+    {"dispatch_review", "integrity", "override_used", "recon_waiting", "count_waiting"}
+)
+# Kinds nobody chooses: offer emails go to customers, test emails are asked for.
+UNCHOOSABLE_KINDS = frozenset({"offer", KIND_TEST})
 
 # Channels a message can go out on (notification_outbox.channel). WhatsApp has
 # a slot in the schema; its sender is added when it is built.
@@ -14,15 +23,22 @@ CHANNEL_WHATSAPP = "whatsapp"
 # Templates (files in app/templates/<channel>/<template>.*).
 TEMPLATE_NEW_DEVICE = "security_new_device"
 TEMPLATE_MFA_RESET = "security_mfa_reset"
+TEMPLATE_TEST = "test_email"
 
 # Subject of the email a user gets when their account signs in from a new
 # browser or network (system design §11).
 SUBJECT_NEW_DEVICE = "New sign-in to your RollSync account"
 # Subject of the email a user gets when an admin turns their 2FA off.
 SUBJECT_MFA_RESET = "Two-factor sign-in was reset on your RollSync account"
+# Subject of the test email a user sends themselves from My email alerts.
+SUBJECT_TEST = "Test email from RollSync"
 
 # Event key of a security message: one per audit entry.
 SECURITY_EVENT_KEY_FORMAT = "security:{auditId}"
+# Event key of a test email: one per user per minute, so the button can't flood the outbox.
+TEST_EVENT_KEY_FORMAT = "test:{userId}:{minute}"
+TEST_EVENT_MINUTE_FORMAT = "%Y%m%d%H%M"
+TEST_EMAIL_WINDOW_SECONDS = 60
 # Dedupe key of one outbox row: the event, the recipient and the channel, so
 # the same message is never queued twice.
 OUTBOX_DEDUPE_KEY_FORMAT = "{event}:user:{userId}:{channel}"

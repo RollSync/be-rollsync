@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.constants.const_audit import AuditEntity
 from app.core.pagination import Page, PageParams, pageParams
 from app.core.permissions import Permission
 from app.core.response.factory import sendSuccessResponse
@@ -29,7 +30,7 @@ async def listAudit(
     until: datetime | None = None,
     userId: int | None = None,
     system: bool = False,
-    entityType: str | None = None,
+    entityType: AuditEntity | None = None,
     entityId: int | None = None,
     action: str | None = None,
     search: str | None = None,

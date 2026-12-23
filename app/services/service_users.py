@@ -15,8 +15,8 @@ from app.constants.const_audit import (
     ACTION_USER_CREATE,
     ACTION_USER_UNLOCK,
     ACTION_USER_UPDATE,
-    ENTITY_USER,
     USER_AUDITED_FIELDS,
+    AuditEntity,
 )
 from app.constants.const_auth import (
     LOGIN_FAILURE_WINDOW_MINUTES,
@@ -280,7 +280,7 @@ class UserService(UserServiceInf):
         if count.failures == LOCKOUT_POLICY.maxFailures:
             entry = AuditEntry(
                 action=ACTION_LOGIN_LOCKED,
-                entityType=ENTITY_USER,
+                entityType=AuditEntity.USER,
                 entityId=failed.userId,
                 summary=f"Sign-in locked for {failed.key.email} after {count.failures} failures",
             )
@@ -347,7 +347,7 @@ class UserAudit:
     def about(self, user: User) -> AuditEntry:
         return AuditEntry(
             action=self.action,
-            entityType=ENTITY_USER,
+            entityType=AuditEntity.USER,
             entityId=user.id,
             summary=self.summary,
             changes=self.changes,
@@ -364,6 +364,7 @@ def toUserOut(row: UserRow) -> UserOut:
         isActive=user.isActive,
         mustChangePassword=user.mustChangePassword,
         mfaEnabled=row.mfaEnabled,
+        lockedUntil=row.lockedUntil,
         lastLoginAt=user.lastLoginAt,
         createdAt=user.createdAt,
     )

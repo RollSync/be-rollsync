@@ -1,24 +1,32 @@
-# Builders for sending messages, used by the worker. The mailer and the
-# template renderer are made once per process; the senders and services once
-# per job run, sharing that run's database session.
+# Builders for the notify area. For the worker: the mailer and the template
+# renderer are made once per process; the senders and services once per job
+# run, sharing that run's database session. For the API: My email alerts.
 
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import boto3
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.constants.const_notify import DISPLAY_TIME_FORMAT, SMTP_TIMEOUT_SECONDS, TEMPLATES_FOLDER
+from app.constants.const_notify import (
+    DISPLAY_TIME_FORMAT,
+    LIVE_CHANNELS,
+    SMTP_TIMEOUT_SECONDS,
+    TEMPLATES_FOLDER,
+)
 from app.core.config import Settings
 from app.core.logs import AppLogger
-from app.dependencies.deps_common import getSettingsService
+from app.dependencies.deps_common import DbSession, getNotifyService, getSettingsService
 from app.pkg.mail.fake_mailer import FakeMailer
 from app.pkg.mail.mailer import Mailer
 from app.pkg.mail.ses_mailer import SesMailer
 from app.pkg.mail.smtp_mailer import SmtpMailer, SmtpOptions
 from app.pkg.mail.templates import TemplateRenderer
+from app.repositories.repo_notify_prefs import NotifyPrefRepository
 from app.repositories.repo_outbox import OutboxRepository
 from app.repositories.repo_sessions import SessionRepository
 from app.repositories.repo_users import LoginFailureRepository
@@ -28,11 +36,18 @@ from app.services.service_cleanup import (
     CleanupServiceDependencies,
     CleanupServiceInf,
 )
+from app.services.service_notify import NotifyServiceInf
+from app.services.service_notify_prefs import (
+    NotifyPrefsService,
+    NotifyPrefsServiceDependencies,
+    NotifyPrefsServiceInf,
+)
 from app.services.service_outbox import (
     OutboxService,
     OutboxServiceDependencies,
     OutboxServiceInf,
 )
+from app.services.service_settings import SettingsServiceInf
 
 TEMPLATES_PATH = Path(__file__).resolve().parent.parent / TEMPLATES_FOLDER
 SES_SERVICE = "sesv2"
@@ -118,5 +133,21 @@ def buildCleanupService(session: AsyncSession) -> CleanupServiceInf:
             sessions=SessionRepository(session),
             loginFailures=LoginFailureRepository(session),
             outbox=OutboxRepository(session),
+        )
+    )
+
+
+def getNotifyPrefsService(
+    session: DbSession,
+    settings: Annotated[SettingsServiceInf, Depends(getSettingsService)],
+    notify: Annotated[NotifyServiceInf, Depends(getNotifyService)],
+) -> NotifyPrefsServiceInf:
+    return NotifyPrefsService(
+        NotifyPrefsServiceDependencies(
+            session=session,
+            prefs=NotifyPrefRepository(session),
+            settings=settings,
+            notify=notify,
+            liveChannels=LIVE_CHANNELS,
         )
     )

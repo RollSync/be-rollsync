@@ -34,7 +34,7 @@ async def testOnlyAdminsSeeTheAuditLog(staffClient: AsyncClient) -> None:
 async def testEntriesAreNewestFirstWithTheirUser(
     adminClient: AsyncClient, admin: SeededUser, db: DbProbe
 ) -> None:
-    await addEntry(db, (None, "hold.expire", "hold", "Hold expired"))
+    await addEntry(db, (None, "customer.update", "customer", "Customer renamed"))
     await addEntry(db, (admin.id, "user.update", "user", "Changed a role"))
     response = (await adminClient.get(AUDIT)).json()["data"]
     newest = response["items"][0]
@@ -42,7 +42,7 @@ async def testEntriesAreNewestFirstWithTheirUser(
     assert newest["user"] == {"id": admin.id, "fullName": nameOf(admin)}
     assert newest["changes"] == {"role": {"old": "staff", "new": "viewer"}}
     assert newest["ip"] == "192.168.1.24"
-    system = next(item for item in response["items"] if item["summary"] == "Hold expired")
+    system = next(item for item in response["items"] if item["summary"] == "Customer renamed")
     assert system["user"] is None
     assert response["total"] >= 2
 
@@ -50,15 +50,15 @@ async def testEntriesAreNewestFirstWithTheirUser(
 async def testFiltersNarrowTheList(
     adminClient: AsyncClient, admin: SeededUser, db: DbProbe
 ) -> None:
-    await addEntry(db, (None, "hold.expire", "hold", "Hold for Metro 100% expired"))
+    await addEntry(db, (None, "customer.update", "customer", "Discount for Metro 100% set"))
     await addEntry(db, (admin.id, "user.update", "user", "Changed a role"))
     systemOnly = await items(adminClient, "?system=true")
-    assert {item["summary"] for item in systemOnly} == {"Hold for Metro 100% expired"}
+    assert {item["summary"] for item in systemOnly} == {"Discount for Metro 100% set"}
     byUser = await items(adminClient, f"?userId={admin.id}&entityType=user")
     assert [item["action"] for item in byUser] == ["user.update"]
     assert len(await items(adminClient, "?search=100%25")) == 1
     assert await items(adminClient, "?search=1%25%25") == []
-    assert len(await items(adminClient, "?action=hold.expire&entityId=7")) == 1
+    assert len(await items(adminClient, "?action=customer.update&entityId=7")) == 1
     assert await items(adminClient, "?since=2999-01-01T00:00:00Z") == []
 
 
@@ -70,3 +70,7 @@ async def testFiltersThatContradictEachOtherAreRefused(adminClient: AsyncClient)
         f"{AUDIT}?since=2026-12-21T00:00:00Z&until=2026-12-20T00:00:00Z"
     )
     assert backwards.status_code == 400
+
+
+async def testAnUnknownAreaIsRefused(adminClient: AsyncClient) -> None:
+    assert (await adminClient.get(f"{AUDIT}?entityType=hold")).status_code == 400

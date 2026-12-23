@@ -20,6 +20,13 @@ from app.schemas.schema_users import UserFilters
 class UserRow:
     user: User
     mfaEnabled: bool
+    # the latest end of a failed-login lock on the user's email that hasn't
+    # ended yet (locks are per email and IP), or None when not locked
+    lockedUntil: datetime | None
+
+
+# A user, whether their 2FA is on, and their lock end (see UserRow).
+type UserRowSelect = Select[User, bool, datetime | None]
 
 
 class UserRepositoryInf(ABC):
@@ -90,27 +97,44 @@ class UserRepository(BaseRepository[User], UserRepositoryInf):
         return (await self.session.scalar(statement.limit(1))) is not None
 
     async def pageUsers(self, filters: UserFilters, params: PageParams) -> PageResult[UserRow]:
-        statement = self.filtered(self.withMfa(), filters).order_by(User.fullName, User.id)
+        statement = self.filtered(self.rowSelect(), filters).order_by(User.fullName, User.id)
         countStatement = select(func.count()).select_from(statement.order_by(None).subquery())
         total = await self.session.scalar(countStatement) or 0
         rows = await self.session.execute(statement.limit(params.limit).offset(params.offset))
-        items = [UserRow(user=user, mfaEnabled=enabled) for user, enabled in rows]
+        items = [
+            UserRow(user=user, mfaEnabled=enabled, lockedUntil=until)
+            for user, enabled, until in rows
+        ]
         return PageResult(items=items, total=total)
 
     async def getRow(self, userId: int) -> UserRow | None:
-        row = (await self.session.execute(self.withMfa().where(User.id == userId))).first()
-        return UserRow(user=row[0], mfaEnabled=row[1]) if row else None
+        return await self.firstRow(self.rowSelect().where(User.id == userId))
 
     async def getRowByEmail(self, email: str) -> UserRow | None:
-        statement = self.withMfa().where(func.lower(User.email) == email.lower())
+        return await self.firstRow(self.rowSelect().where(func.lower(User.email) == email.lower()))
+
+    async def firstRow(self, statement: UserRowSelect) -> UserRow | None:
         row = (await self.session.execute(statement)).first()
-        return UserRow(user=row[0], mfaEnabled=row[1]) if row else None
+        if row is None:
+            return None
+        user, enabled, until = row
+        return UserRow(user=user, mfaEnabled=enabled, lockedUntil=until)
 
-    def withMfa(self) -> Select[User, bool]:
+    # Each user with whether their 2FA is on and until when their email is locked.
+    def rowSelect(self) -> UserRowSelect:
         enabled = case((UserMfa.enabledAt.is_not(None), True), else_=False)
-        return select(User, enabled).outerjoin(UserMfa, UserMfa.userId == User.id)
+        lockedUntil = (
+            select(func.max(LoginFailure.lockedUntil))
+            .where(
+                LoginFailure.email == func.lower(func.btrim(User.email)),
+                LoginFailure.lockedUntil > func.now(),
+            )
+            .correlate(User)
+            .scalar_subquery()
+        )
+        return select(User, enabled, lockedUntil).outerjoin(UserMfa, UserMfa.userId == User.id)
 
-    def filtered(self, statement: Select[User, bool], filters: UserFilters) -> Select[User, bool]:
+    def filtered(self, statement: UserRowSelect, filters: UserFilters) -> UserRowSelect:
         if filters.search:
             pattern = f"%{filters.search}%"
             statement = statement.where(

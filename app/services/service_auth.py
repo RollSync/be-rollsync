@@ -14,8 +14,7 @@ from app.constants.const_audit import (
     ACTION_LOGOUT,
     ACTION_SESSION_REVOKE,
     ACTION_SESSION_REVOKE_OTHERS,
-    ENTITY_SESSION,
-    ENTITY_USER,
+    AuditEntity,
 )
 from app.constants.const_auth import UNKNOWN_CLIENT_IP
 from app.constants.const_notify import SUBJECT_NEW_DEVICE, TEMPLATE_NEW_DEVICE
@@ -171,7 +170,7 @@ class AuthService(AuthServiceInf):
         await self.users.recordLogin(row.user.id)
         entry = AuditEntry(
             action=ACTION_LOGIN,
-            entityType=ENTITY_SESSION,
+            entityType=AuditEntity.SESSION,
             entityId=issued.sessionId,
             summary=f"Signed in as {row.user.email}",
         )
@@ -207,7 +206,7 @@ class AuthService(AuthServiceInf):
             await self.sessions.end(context.sessionId)
             entry = AuditEntry(
                 action=ACTION_LOGOUT,
-                entityType=ENTITY_SESSION,
+                entityType=AuditEntity.SESSION,
                 entityId=context.sessionId,
                 summary=f"Signed out {context.email}",
             )
@@ -239,7 +238,7 @@ class AuthService(AuthServiceInf):
             token = await self.sessions.rotate(context.sessionId, mfaVerified=False)
             entry = AuditEntry(
                 action=ACTION_CREDENTIAL_CHANGE,
-                entityType=ENTITY_USER,
+                entityType=AuditEntity.USER,
                 entityId=user.id,
                 summary="Changed own password",
             )
@@ -271,7 +270,7 @@ class AuthService(AuthServiceInf):
                 raise ResourceNotFound("Session not found")
             entry = AuditEntry(
                 action=ACTION_SESSION_REVOKE,
-                entityType=ENTITY_SESSION,
+                entityType=AuditEntity.SESSION,
                 entityId=sessionId,
                 summary="Signed out one session",
             )
@@ -282,7 +281,7 @@ class AuthService(AuthServiceInf):
             revoked = await self.sessions.endAll(context.userId, context.sessionId)
             entry = AuditEntry(
                 action=ACTION_SESSION_REVOKE_OTHERS,
-                entityType=ENTITY_USER,
+                entityType=AuditEntity.USER,
                 entityId=context.userId,
                 summary=f"Signed out {revoked} other sessions",
             )

@@ -17,6 +17,8 @@ class UserOut(ApiModel):
     isActive: bool
     mustChangePassword: bool
     mfaEnabled: bool
+    # set while too many wrong passwords keep the user from signing in
+    lockedUntil: datetime | None
     lastLoginAt: datetime | None
     createdAt: datetime
 

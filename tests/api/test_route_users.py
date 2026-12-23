@@ -150,6 +150,23 @@ async def testAdminCannotResetTheirOwnPassword(adminClient: AsyncClient, admin: 
     assert (await adminClient.post(f"{USERS}/{admin.id}/reset-password")).status_code == 403
 
 
+async def lockedUntilOf(client: AsyncClient, user: SeededUser) -> str | None:
+    users = (await client.get(f"{USERS}?search={user.email}")).json()["data"]["items"]
+    lockedUntil: str | None = users[0]["lockedUntil"]
+    return lockedUntil
+
+
+async def testUsersAreNotLockedAfterFewerThanFiveWrongPasswords(
+    adminClient: AsyncClient, newClient: ClientFactory, staff: SeededUser
+) -> None:
+    client = newClient()
+    for _ in range(4):
+        await client.post(
+            "/api/v1/auth/login", json={"email": staff.email, "password": "wrong password"}
+        )
+    assert await lockedUntilOf(adminClient, staff) is None
+
+
 async def testUnlockClearsEveryLockOnTheEmail(
     adminClient: AsyncClient, newClient: ClientFactory, staff: SeededUser
 ) -> None:
@@ -162,8 +179,10 @@ async def testUnlockClearsEveryLockOnTheEmail(
         "/api/v1/auth/login", json={"email": staff.email, "password": staff.password}
     )
     assert blocked.status_code == 429
+    assert await lockedUntilOf(adminClient, staff) is not None
     response = await adminClient.post(f"{USERS}/{staff.id}/unlock")
     assert response.json()["data"]["cleared"] == 1
+    assert await lockedUntilOf(adminClient, staff) is None
     again = await locked.post(
         "/api/v1/auth/login", json={"email": staff.email, "password": staff.password}
     )
