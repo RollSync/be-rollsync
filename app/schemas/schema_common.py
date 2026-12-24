@@ -4,7 +4,7 @@
 import re
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, model_validator
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 EMAIL_MAX_LENGTH = 254
@@ -16,6 +16,24 @@ SECRET_INPUT_MAX_LENGTH = 1024
 # Field names are camelCase on the wire and in code; unknown fields are refused.
 class ApiModel(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+
+# A PATCH body: fields not sent stay as they are; only `optional` fields may be
+# sent as null (to clear them), and at least one field must be sent.
+class PatchModel(ApiModel):
+    @model_validator(mode="after")
+    def checkSentFields(self) -> "PatchModel":
+        if not self.model_fields_set:
+            raise ValueError("Send at least one field to change")
+        required = set(self.model_fields_set) - self.clearableFields()
+        cleared = sorted(name for name in required if getattr(self, name) is None)
+        if cleared:
+            raise ValueError(f"These can't be empty: {', '.join(cleared)}")
+        return self
+
+    @classmethod
+    def clearableFields(cls) -> set[str]:
+        return set()
 
 
 # Fields a PATCH body sent, with their values (fields not sent are left out).
@@ -47,3 +65,9 @@ SixDigitCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r
 class PersonOut(ApiModel):
     id: int
     fullName: str
+
+
+# A record named in another one, such as the supplier of an inward.
+class NamedRefOut(ApiModel):
+    id: int
+    name: str

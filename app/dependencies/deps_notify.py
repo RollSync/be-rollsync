@@ -8,10 +8,10 @@ from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-import boto3
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants.const_aws import SES_SERVICE
 from app.constants.const_notify import (
     DISPLAY_TIME_FORMAT,
     LIVE_CHANNELS,
@@ -20,6 +20,7 @@ from app.constants.const_notify import (
 )
 from app.core.config import Settings
 from app.core.logs import AppLogger
+from app.dependencies.deps_aws import buildAwsClient
 from app.dependencies.deps_common import DbSession, getNotifyService, getSettingsService
 from app.pkg.mail.fake_mailer import FakeMailer
 from app.pkg.mail.mailer import Mailer
@@ -50,7 +51,6 @@ from app.services.service_outbox import (
 from app.services.service_settings import SettingsServiceInf
 
 TEMPLATES_PATH = Path(__file__).resolve().parent.parent / TEMPLATES_FOLDER
-SES_SERVICE = "sesv2"
 
 
 # What the worker makes once and every dispatch run reuses.
@@ -65,7 +65,7 @@ class SendingKit:
 # The mailer MAILER picks: Amazon SES, an SMTP server, or the in-memory fake.
 def buildMailer(settings: Settings) -> Mailer:
     if settings.mailer == "ses":
-        return SesMailer(boto3.client(SES_SERVICE, region_name=settings.awsRegion))
+        return SesMailer(buildAwsClient(settings, SES_SERVICE))
     if settings.mailer == "smtp":
         password = settings.smtpPassword.get_secret_value() if settings.smtpPassword else None
         return SmtpMailer(

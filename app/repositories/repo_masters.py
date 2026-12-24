@@ -1,12 +1,13 @@
 # Master lists: customers, suppliers, films and treatments.
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 
 from sqlalchemy import func, select
 
 from app.core.pagination import PageParams, PageResult
 from app.models.model_masters import Customer, Film, Supplier, Treatment
-from app.repositories.base_repository import BaseRepository
+from app.repositories.base_repository import BaseRepository, containsPattern
 from app.schemas.schema_masters import MasterFilters
 
 
@@ -32,6 +33,9 @@ class NamedRepositoryInf[NamedT](ABC):
     async def getByName(self, name: str, forUpdate: bool = False) -> NamedT | None: ...
 
     @abstractmethod
+    async def allRows(self) -> Sequence[NamedT]: ...
+
+    @abstractmethod
     async def pageRows(self, filters: MasterFilters, params: PageParams) -> PageResult[NamedT]: ...
 
     @abstractmethod
@@ -46,7 +50,7 @@ class MasterRepository[MasterT: (Customer, Supplier, Film, Treatment)](BaseRepos
     async def pageRows(self, filters: MasterFilters, params: PageParams) -> PageResult[MasterT]:
         statement = select(self.model)
         if filters.search:
-            statement = statement.where(self.model.name.ilike(f"%{filters.search}%"))
+            statement = statement.where(self.model.name.ilike(containsPattern(filters.search)))
         if filters.isActive is not None:
             statement = statement.where(self.model.isActive.is_(filters.isActive))
         return await self.page(statement.order_by(self.model.name), params)
@@ -82,6 +86,10 @@ class NamedRepository[NamedT: (Film, Treatment)](
 ):
     async def getByName(self, name: str, forUpdate: bool = False) -> NamedT | None:
         return await self.get(name, forUpdate)
+
+    # Every row, active or not, by name (the lists are short).
+    async def allRows(self) -> Sequence[NamedT]:
+        return await self.list(orderBy=(self.model.name,))
 
 
 class FilmRepository(NamedRepository[Film]):

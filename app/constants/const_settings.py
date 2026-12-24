@@ -5,6 +5,8 @@
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+from app.constants.const_rolls import RollNumberMode
+
 SETTING_MFA_STEP_UP_MINUTES = "mfa_step_up_minutes"
 SETTING_SCAN_IDLE_MINUTES = "scan_idle_minutes"
 SETTING_EMAIL_FROM = "email_from"
@@ -12,6 +14,12 @@ SETTING_EMAIL_FROM = "email_from"
 SETTING_QUIET_HOURS = "quiet_hours"
 SETTING_DIGEST_TIME = "digest_time"
 SETTING_DIGEST_ENABLED = "digest_enabled"
+# Receiving: who numbers rolls, our prefix, weighing on arrival and the weight warnings.
+SETTING_ROLL_NUMBER_MODE = "roll_number_mode"
+SETTING_ROLL_NUMBER_PREFIX = "roll_number_prefix"
+SETTING_WEIGH_ON_RECEIPT = "weigh_on_receipt"
+SETTING_RECEIPT_WEIGHT_WARN_PCT = "receipt_weight_warn_pct"
+SETTING_WEIGHT_CHECK_TOLERANCE_PCT = "weight_check_tolerance_pct"
 
 # Value types a setting can have.
 SETTING_INT = "int"
@@ -46,7 +54,7 @@ SETTING_RULES = MappingProxyType(
     {
         "hold_default_days": SettingRule(SETTING_INT, minimum=1, maximum=60),
         "dispatch_variance_warn_pct": PERCENT,
-        "weight_check_tolerance_pct": PERCENT,
+        SETTING_WEIGHT_CHECK_TOLERANCE_PCT: PERCENT,
         "ocr_enabled": SettingRule(SETTING_BOOL),
         "ocr_max_pages": SettingRule(SETTING_INT, minimum=1, maximum=200),
         "packing_weight_tolerance_pct": PERCENT,
@@ -63,9 +71,11 @@ SETTING_RULES = MappingProxyType(
         "load_abandon_hours": SettingRule(SETTING_INT, minimum=1, maximum=168),
         "dispatch_requires_scan": SettingRule(SETTING_BOOL),
         SETTING_EMAIL_FROM: SettingRule(SETTING_TEXT, maxLength=254, pattern=EMAIL_FROM_PATTERN),
-        "roll_number_mode": SettingRule(SETTING_CHOICE, choices=("mill", "own")),
-        "roll_number_prefix": SettingRule(SETTING_TEXT, maxLength=5, pattern=r"^[A-Z]{1,5}$"),
-        "weigh_on_receipt": SettingRule(SETTING_BOOL),
-        "receipt_weight_warn_pct": PERCENT,
+        SETTING_ROLL_NUMBER_MODE: SettingRule(
+            SETTING_CHOICE, choices=tuple(mode.value for mode in RollNumberMode)
+        ),
+        SETTING_ROLL_NUMBER_PREFIX: SettingRule(SETTING_TEXT, maxLength=5, pattern=r"^[A-Z]{1,5}$"),
+        SETTING_WEIGH_ON_RECEIPT: SettingRule(SETTING_BOOL),
+        SETTING_RECEIPT_WEIGHT_WARN_PCT: PERCENT,
     }
 )

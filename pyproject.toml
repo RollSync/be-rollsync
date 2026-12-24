@@ -65,7 +65,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["apscheduler.*", "testcontainers.*", "asyncpg.*", "boto3.*", "botocore.*"]
+module = ["apscheduler.*", "testcontainers.*", "asyncpg.*", "boto3.*", "botocore.*", "openpyxl.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------- module boundaries (system design §8)

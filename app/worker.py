@@ -10,18 +10,23 @@ from app.constants.const_jobs import JOB_MISFIRE_GRACE_SECONDS
 from app.core.config import Settings, getSettings
 from app.core.database import Database
 from app.core.logs import LogOptions, getLogger, initLogger
+from app.dependencies.deps_files import buildFileStore
+from app.dependencies.deps_inwards import ReceivingKit
 from app.dependencies.deps_notify import buildSendingKit
 from app.jobs.base_job import JobRunner, ScheduledJob
 from app.jobs.job_cleanup import cleanupJob
+from app.jobs.job_inward_drafts import staleDraftsJob
 from app.jobs.job_outbox import outboxDispatchJob
 
 
 # Each jobs/job_<area>.py exposes its ScheduledJob(s); list them here (system design §12.4).
 def buildJobs(settings: Settings) -> tuple[ScheduledJob, ...]:
     kit = buildSendingKit(settings, getLogger("app.jobs.outbox"))
+    receiving = ReceivingKit(settings=settings, fileStore=buildFileStore(settings))
     return (
         outboxDispatchJob(kit),
         cleanupJob(settings.timezone, getLogger("app.jobs.cleanup")),
+        staleDraftsJob(receiving, getLogger("app.jobs.staleDrafts")),
     )
 
 

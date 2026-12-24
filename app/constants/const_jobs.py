@@ -11,3 +11,7 @@ JOB_CLEANUP = "cleanup"
 # The nightly clean-up runs at this hour and minute, in the app's timezone (IST).
 CLEANUP_HOUR = 2
 CLEANUP_MINUTE = 0
+# Drafts of inwards left behind (a cut-off upload, or unconfirmed past
+# IMPORT_DRAFT_RETENTION_HOURS) are removed every this many minutes.
+JOB_STALE_DRAFTS = "staleDrafts"
+STALE_DRAFTS_INTERVAL_MINUTES = 15

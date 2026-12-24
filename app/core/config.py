@@ -55,11 +55,31 @@ class Settings(BaseSettings):
     openrouterBaseUrl: str = "https://openrouter.ai/api/v1"
     ocrModel: str = "@preset/rollsync-ocr"
 
+    # Where uploaded files are kept: an S3 bucket (with an optional folder in it)
+    # or a folder on this machine. Nothing in the code names a bucket or path.
     fileStore: Literal["s3", "local"] = "local"
     # Named by hand: the generator would read S_3_BUCKET instead of S3_BUCKET.
     s3Bucket: str | None = Field(default=None, alias="s3_bucket")
+    s3Prefix: str = Field(default="", alias="s3_prefix")
     localFilesDir: str = "var/files"
     awsRegion: str = "ap-south-1"
+    # Local development only: send AWS calls to LocalStack instead of AWS.
+    awsEndpointUrl: str | None = None
+    # Static AWS keys, set together or not at all. Left unset, boto3 finds
+    # credentials itself (the server's IAM role, AWS_* env vars, ~/.aws).
+    # Read here because .env is not exported to the process, so boto3 alone
+    # would never see keys written there.
+    awsAccessKeyId: str | None = None
+    awsSecretAccessKey: SecretStr | None = None
+
+    # Uploads and files read into the app (receiving stock): the biggest file,
+    # the most rows, the rows saved per batch (what is held in memory at once),
+    # and how long an unconfirmed draft is kept.
+    # (the ceiling of 100 is also deploy/Caddyfile's outer body limit: change both together)
+    maxUploadMb: int = Field(default=15, gt=0, le=100)
+    importMaxRows: int = Field(default=5000, gt=0, le=50000)
+    importBatchRows: int = Field(default=500, gt=0, le=5000)
+    importDraftRetentionHours: int = Field(default=24, gt=0, le=720)
 
     mailer: Literal["ses", "smtp", "fake"] = "fake"
     smtpHost: str | None = None
@@ -67,14 +87,15 @@ class Settings(BaseSettings):
     smtpUsername: str | None = None
     smtpPassword: SecretStr | None = None
     smtpStarttls: bool = True
-
-    maxUploadMb: int = 15
     sentryDsn: str | None = None
 
     # An optional setting left blank in .env (KEY=) counts as not set.
     @field_validator(
         "migrationDatabaseUrl",
         "s3Bucket",
+        "awsEndpointUrl",
+        "awsAccessKeyId",
+        "awsSecretAccessKey",
         "smtpHost",
         "smtpUsername",
         "smtpPassword",
@@ -118,6 +139,10 @@ class Settings(BaseSettings):
     def checkConsistent(self) -> Self:
         if self.fileStore == "s3" and not self.s3Bucket:
             raise ValueError("FILE_STORE=s3 needs S3_BUCKET")
+        if (self.awsAccessKeyId is None) != (self.awsSecretAccessKey is None):
+            raise ValueError("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY go together")
+        if self.importBatchRows > self.importMaxRows:
+            raise ValueError("IMPORT_BATCH_ROWS can't be more than IMPORT_MAX_ROWS")
         if self.mailer == "smtp" and not self.smtpHost:
             raise ValueError("MAILER=smtp needs SMTP_HOST")
         if self.isDeployed:
@@ -134,6 +159,8 @@ class Settings(BaseSettings):
             raise ValueError(f"SESSION_COOKIE_SECURE must be true in {self.env}")
         if not self.publicUrl.startswith("https://"):
             raise ValueError(f"PUBLIC_URL must be https in {self.env}")
+        if self.awsEndpointUrl:
+            raise ValueError(f"AWS_ENDPOINT_URL is for local development, not {self.env}")
 
     @property
     def isDeployed(self) -> bool:

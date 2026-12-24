@@ -8,7 +8,7 @@ from sqlalchemy import ColumnElement, func, select
 from app.core.pagination import PageParams, PageResult
 from app.models.model_audit import AuditLog
 from app.models.model_users import User
-from app.repositories.base_repository import BaseRepository
+from app.repositories.base_repository import BaseRepository, containsPattern
 from app.schemas.schema_audit import AuditFilters
 
 
@@ -65,10 +65,5 @@ def conditionsOf(filters: AuditFilters) -> list[ColumnElement[bool]]:
     if filters.action:
         conditions.append(AuditLog.action == filters.action)
     if filters.search:
-        conditions.append(AuditLog.summary.ilike(f"%{escapeLike(filters.search)}%"))
+        conditions.append(AuditLog.summary.ilike(containsPattern(filters.search)))
     return conditions
-
-
-# Search text is matched literally: % and _ are not wildcards.
-def escapeLike(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

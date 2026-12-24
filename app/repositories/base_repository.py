@@ -19,7 +19,9 @@ class BaseRepository[ModelT: Base]:
         self.session = session
 
     # The row with this primary key, or None. forUpdate locks it until the transaction ends.
-    async def get(self, rowId: int | str, forUpdate: bool = False) -> ModelT | None:
+    async def get(
+        self, rowId: int | str | tuple[int, int], forUpdate: bool = False
+    ) -> ModelT | None:
         row: ModelT | None = await self.session.get(self.model, rowId, with_for_update=forUpdate)
         return row
 
@@ -53,3 +55,10 @@ class BaseRepository[ModelT: Base]:
 # How many rows an UPDATE or DELETE touched.
 def rowCount(result: Any) -> int:
     return cast(CursorResult[Any], result).rowcount
+
+
+# A LIKE pattern matching text anywhere: % and _ in the search are matched
+# literally, not as wildcards.
+def containsPattern(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"

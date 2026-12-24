@@ -13,10 +13,12 @@ from app.constants.const_auth import LOGIN_RATE_LIMIT, LOGIN_RATE_WINDOW_SECONDS
 from app.core.config import Settings, getSettings
 from app.core.database import Database
 from app.core.logs import AppLogger, LogOptions, getLogger, initLogger
+from app.core.middleware.body_limit import BodySizeLimitMiddleware
 from app.core.middleware.exception_middleware import ExceptionMiddleware
 from app.core.middleware.origin_check import OriginCheckMiddleware
 from app.core.middleware.request_context import RequestContextMiddleware
 from app.core.ratelimit import SlidingWindowLimiter
+from app.dependencies.deps_files import buildFileStore
 
 
 # Build the app. settings is given by tests; the server reads the environment.
@@ -33,6 +35,7 @@ def createApp(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.loginLimiter = SlidingWindowLimiter(LOGIN_RATE_LIMIT, LOGIN_RATE_WINDOW_SECONDS)
+    app.state.fileStore = buildFileStore(settings)
     installMiddleware(app, settings)
     app.include_router(apiRouter)
     return app
@@ -58,9 +61,11 @@ def buildLifespan(
 
 
 # Starlette runs the last-added middleware first, so the order below runs
-# request context -> exception rendering -> origin check -> (CORS) -> routes.
+# request context -> exception rendering -> origin check -> (CORS) -> body
+# size limit -> routes.
 # The request ID therefore reaches every log line, including error logs.
 def installMiddleware(app: FastAPI, settings: Settings) -> None:
+    BodySizeLimitMiddleware.install(app, settings.maxUploadMb)
     if settings.corsOrigins:
         app.add_middleware(
             CORSMiddleware,

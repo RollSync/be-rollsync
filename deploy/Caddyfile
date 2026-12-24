@@ -17,9 +17,11 @@
 	}
 
 	handle /api/* {
-		# Uploads are limited to 15 MB by the API; this is the outer limit.
+		# Only an outer safety net: the API refuses anything over MAX_UPLOAD_MB itself, with a
+		# clear message. This sits at the highest MAX_UPLOAD_MB allowed (100) plus room for the
+		# form around the file, so any valid setting works without changing this file.
 		request_body {
-			max_size 16MB
+			max_size 101MiB
 		}
 		reverse_proxy api:8000
 	}
