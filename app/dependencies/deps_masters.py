@@ -22,6 +22,7 @@ from app.services.service_masters import (
     MasterServiceInf,
     NamedService,
     NamedServiceDependencies,
+    NamedServiceInf,
     PartyService,
     PartyServiceDependencies,
 )
@@ -50,7 +51,7 @@ def getSupplierService(session: DbSession, audit: AuditDep) -> MasterServiceInf[
     )
 
 
-def getFilmService(session: DbSession, audit: AuditDep) -> MasterServiceInf[str, FilmOut]:
+def getFilmService(session: DbSession, audit: AuditDep) -> NamedServiceInf[FilmOut]:
     return NamedService(
         NamedServiceDependencies(
             session=session, rows=FilmRepository(session), audit=audit, kind=FILMS
@@ -58,7 +59,7 @@ def getFilmService(session: DbSession, audit: AuditDep) -> MasterServiceInf[str,
     )
 
 
-def getTreatmentService(session: DbSession, audit: AuditDep) -> MasterServiceInf[str, TreatmentOut]:
+def getTreatmentService(session: DbSession, audit: AuditDep) -> NamedServiceInf[TreatmentOut]:
     return NamedService(
         NamedServiceDependencies(
             session=session, rows=TreatmentRepository(session), audit=audit, kind=TREATMENTS

@@ -12,3 +12,5 @@ SEC_FETCH_CROSS_SITE = "cross-site"
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 CONTENT_DISPOSITION_HEADER = "Content-Disposition"
+# Lower-case, as ASGI gives header names.
+CONTENT_LENGTH_HEADER = "content-length"

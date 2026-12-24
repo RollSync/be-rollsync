@@ -11,11 +11,12 @@ from app.dependencies.deps_notify import buildChannelRegistry, buildSendingKit
 from app.worker import buildJobs
 
 
-def testTheWorkerSchedulesTheOutboxAndTheCleanup(settings: Settings) -> None:
+def testTheWorkerSchedulesEveryJob(settings: Settings) -> None:
     jobs = {job.name: job for job in buildJobs(settings)}
-    assert set(jobs) == {"outboxDispatch", "cleanup"}
+    assert set(jobs) == {"outboxDispatch", "cleanup", "staleDrafts"}
     assert isinstance(jobs["outboxDispatch"].trigger, IntervalTrigger)
     assert isinstance(jobs["cleanup"].trigger, CronTrigger)
+    assert isinstance(jobs["staleDrafts"].trigger, IntervalTrigger)
 
 
 async def testTheSendersMatchTheLiveChannels(settings: Settings, database: Database) -> None:

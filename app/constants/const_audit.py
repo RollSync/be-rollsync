@@ -14,6 +14,7 @@ class AuditEntity(StrEnum):
     FILM = "film"
     TREATMENT = "treatment"
     SETTINGS = "settings"
+    INWARD = "inward"
 
 
 ACTION_LOGIN = "auth.login"
@@ -47,3 +48,4 @@ MFA_AUDIT_SUMMARIES = MappingProxyType(
 )
 
 ACTION_SETTINGS_UPDATE = "settings.update"
+ACTION_INWARD_CREATE = "inward.create"

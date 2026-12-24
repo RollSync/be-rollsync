@@ -195,12 +195,13 @@ async def getHold(self, holdId: int) -> HoldOut:
 ## 10. API Conventions
 
 - Every path starts with `/api/v1` (`app/constants/const_app.py`). Bodies are JSON with **camelCase** fields; database columns stay snake_case.
-- Error codes in use: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `STEP_UP_REQUIRED` 403, `RESOURCE_NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `SWAP_CHECK_REQUIRED` 409, `RATE_LIMITED` 429, `SERVICE_UNAVAILABLE` 503, `INTERNAL_SERVER_ERROR` 500.
+- Error codes in use: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `STEP_UP_REQUIRED` 403, `RESOURCE_NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `SWAP_CHECK_REQUIRED` 409, `FILE_TOO_LARGE` 413, `RATE_LIMITED` 429, `SERVICE_UNAVAILABLE` 503, `INTERNAL_SERVER_ERROR` 500.
 - Lists take `?page=&limit=` through the `pageParams` dependency (default 50, at most 200).
 - Create calls carry `clientRequestId` (and scans `clientScanId`): a repeat returns the first result. Edits carry `version` and are refused when it is stale. (This starts with holds and inwards; users and master lists have neither column, and their unique emails and names answer a repeat with `CONFLICT`.)
 - Every route declares an auth rule from `dependencies/deps_auth.py`: `require(Permission.X)`, `requireStepUp(Permission.X)` for risky actions (system design §11), or `allowStages(...)` for the routes that finish signing in. Only the health routes and `POST /auth/login` are public; `tests/api/test_route_guards.py` fails on any other route without a rule.
 - The signed-in caller comes from the route's guard (`context: Annotated[AuthContext, Depends(require(...))]`); pass `context.actor()` to the service. Never take a user id for "who did it" from the body.
-- Uploads: `POST /inwards/parse-excel`, `POST /ocr/pages`, `POST /packing-lists`. Originals go to the `FileStore`; the database stores only the file key (and a SHA-256 for offer files).
+- Uploads: `POST /inwards/drafts` (built), `POST /ocr/pages`, `POST /packing-lists` (to come). Originals go to the `FileStore`; the database stores only the file key, name, size and SHA-256.
+- A new upload: a multipart route (a Form model that subclasses the JSON model with `extra="ignore"`, plus `UploadFile`), an `UploadKind` (folder, file types) for `UploadService.check` → `store` → `remove`, and limits from config (`MAX_UPLOAD_MB`, `IMPORT_*`), never from code. `BodySizeLimitMiddleware` refuses a body over the limit with `FILE_TOO_LARGE` (`data.maxMb`) before it is read; `FileInspector` re-checks the real size. Report a problem with the file itself with `fileProblem(message)` (field `file`), so the screen shows it under the file. Messages that count things are `(singular, plural)` pairs used through `pluralOf`. Spreadsheets are read with `pkg/excel` (streamed, a batch at a time, in a worker thread), never loaded whole.
 
 ## 11. Logging
 
@@ -258,7 +259,8 @@ Hard prohibitions. If a change needs one of these, the design is wrong — stop 
 ## 15. Background Jobs
 
 - A job is a `ScheduledJob(name, trigger, run)` built by a factory in `jobs/job_<area>.py`, listed in `buildJobs()` in `worker.py`, and run by `JobRunner.runLocked` under its own advisory lock. Its `run` builds its service (builders in `dependencies/`, never repositories directly) and calls one method with the session it is given.
-- Every job is safe to run twice and logs its outcome. Job names are camelCase (`expireHolds`, `outboxDispatch`, `snapshotStock`).
+- Every job is safe to run twice and logs its outcome. Job names are camelCase (`expireHolds`, `outboxDispatch`, `snapshotStock`, `staleDrafts`).
+- `staleDrafts` (every 15 minutes) removes unconfirmed delivery drafts older than `IMPORT_DRAFT_RETENTION_HOURS`, and drafts stuck reading (a crashed upload), with their stored files.
 - Messages are never sent inside a request: the service calls `NotifyService.queue(recipient, Notice(...))` in its transaction (one outbox row per channel the user gets that kind on) and the `outboxDispatch` job sends it.
 - A new message = a kind in `notification_kinds` (migration), a `TEMPLATE_*` constant, and `app/templates/email/<template>.txt` + `.html` (add its sample values to `TEMPLATE_SAMPLES` in `tests/unit/services/test_notify_rules.py`). A new channel = one `ChannelSender` class registered in `buildChannelRegistry` and added to `LIVE_CHANNELS`; a new email provider = one `Mailer` adapter in `pkg/mail`.
 - Never hold a transaction open while calling a provider: claim in one short transaction, send, then record in another.

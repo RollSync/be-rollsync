@@ -5,6 +5,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +44,9 @@ class SettingsServiceInf(ABC):
     async def getInt(self, key: str) -> int: ...
 
     @abstractmethod
+    async def getNumber(self, key: str) -> Decimal: ...
+
+    @abstractmethod
     async def getText(self, key: str) -> str: ...
 
     @abstractmethod
@@ -68,6 +72,14 @@ class SettingsService(SettingsServiceInf):
         if isinstance(value, bool) or not isinstance(value, int):
             raise InternalError(f"Setting {key} is missing or not a whole number")
         return value
+
+    # The setting as an exact number (whole or decimal). Raises InternalError
+    # when the row is missing or isn't a number.
+    async def getNumber(self, key: str) -> Decimal:
+        value = await self.settings.getValue(key)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise InternalError(f"Setting {key} is missing or not a number")
+        return Decimal(str(value))
 
     # The setting as text. Raises InternalError when the row is missing or isn't text.
     async def getText(self, key: str) -> str:

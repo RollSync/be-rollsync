@@ -8,7 +8,13 @@ from starlette.exceptions import HTTPException
 
 from app.core.errors.base import AppException
 from app.core.errors.domain import ConflictError, InternalError, ResourceNotFound, ValidationError
-from app.core.errors.http import Forbidden, MethodNotAllowed, Unauthorized
+from app.core.errors.http import (
+    BodyTooLarge,
+    FileTooLarge,
+    Forbidden,
+    MethodNotAllowed,
+    Unauthorized,
+)
 from app.core.errors.postgres import PostgresErrors
 
 HTTP_STATUS_ERRORS: dict[int, type[AppException]] = {
@@ -16,6 +22,7 @@ HTTP_STATUS_ERRORS: dict[int, type[AppException]] = {
     403: Forbidden,
     404: ResourceNotFound,
     405: MethodNotAllowed,
+    413: FileTooLarge,
 }
 
 
@@ -43,6 +50,8 @@ class ErrorMapper:
 
     # Errors FastAPI raises itself, such as an unknown path or method.
     def fromHttp(self, exc: HTTPException) -> AppException:
+        if isinstance(exc, BodyTooLarge):
+            return FileTooLarge.overLimit(exc.maxMb)
         errorClass = HTTP_STATUS_ERRORS.get(exc.status_code)
         if errorClass is not None:
             return errorClass()

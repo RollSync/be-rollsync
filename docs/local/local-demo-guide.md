@@ -31,6 +31,8 @@ while screen recording.
 | Master data (15) | Customers, suppliers, films and treatments: list, search, add, edit |
 | Audit log (17) | Who did what and when, newest first: filter by date, user or system, area and text; open a row to see before → after and the IP |
 | Settings (18) | Holds & dispatch, Receiving, Offers, Email and Security settings; every value checked; saving asks for a fresh 2FA code; "last changed by" |
+| Receive stock (05, 06) | Upload a supplier's delivery file (Excel or CSV) with the invoice details; review every row (problems block Confirm, weight warnings need accepting, values copied from "-" shown in grey); fix or delete rows in place; Confirm makes the inward and its rolls in one go. Unfinished deliveries can be resumed or discarded |
+| Inwards | Every received delivery: search by inward or invoice number, filter by supplier, open one to see its rolls |
 | My email alerts (33) | Your account → Email alerts: choose which alerts you get (urgent ones are locked on), the daily summary, and "Send me a test email" |
 | App shell | Sidebar filtered by role (admin, staff, viewer), top bar, roll search box (search itself not built yet) |
 
@@ -47,8 +49,9 @@ screen to the admin.
 
 ### Not built yet
 
-The Overview numbers and every stock screen (inventory, receiving, holds, packing, dispatch,
-offers, reports, labels, counts) show "Coming soon". Alerts other than the security and test
+The Overview numbers and the other stock screens (inventory, holds, packing, dispatch, offers,
+reports, labels, counts) show "Coming soon". In receiving, the roll list, cancelling an inward,
+downloading the original file and the Excel template come in the next step. Alerts other than the security and test
 emails (hold ending soon, low stock, the daily summary) can be chosen on My email alerts but are
 not sent yet: the stock features that raise them come next.
 
@@ -97,6 +100,9 @@ The rest of `.env` is already right for local work:
 | `DATABASE_URL` | `…@localhost:5433/rollsync` | The local Postgres container |
 | `MAILER`, `SMTP_HOST`, `SMTP_PORT` | `smtp`, `localhost`, `1026` | Emails go to Mailpit |
 | `SMTP_STARTTLS` | `false` | Mailpit has no TLS |
+| `FILE_STORE`, `S3_BUCKET` | `s3`, `rollsync-local` | Uploaded delivery files go to the local S3 (LocalStack) bucket |
+| `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `http://localhost:4567`, `test`, `test` | LocalStack's address and its dummy keys (staging and production refuse an endpoint) |
+| `MAX_UPLOAD_MB`, `IMPORT_MAX_ROWS` | `15`, `5000` (defaults) | The biggest file and the most rolls per file; the upload screen shows them |
 
 ### Ports used
 
@@ -331,6 +337,63 @@ shown only once.
       wait.
     - In the incognito window as Demo Staff (a viewer since step 8), the same page lists fewer
       alerts: no admin-only ones.
+
+### Part 6: receiving stock from a delivery file
+
+Two sample files are in `be-rollsync/docs/local/samples/`:
+
+- **`delivery-mill-a.csv`** is clean: 5 rolls, "-" meaning "same as above", and a Total line.
+- **`delivery-mill-b-with-mistakes.xlsx`** has a title line and four planted mistakes:
+  - an unknown film (LDPE);
+  - a weight of "abc";
+  - roll T 9002 twice;
+  - a scale weight about 7% over the mill weight.
+
+19. **Master data:** make sure these exist (Part 3 added one of each; add the rest):
+    - suppliers **Mill A** and **Mill B**;
+    - films **BOPP** and **PET**;
+    - treatment **Corona Inside**.
+20. **Receive stock** (sidebar), signed in as yourself:
+    - The card shows the server's limits: ".xlsx, .csv files, up to 15 MB and 5,000 rows".
+    - Supplier **Mill A**, invoice `MA-1001`, an invoice date, **Received on** today. A date in the
+      future is refused. Weights **Net**.
+    - Drag `delivery-mill-a.csv` onto the drop zone. A `.pdf` or a file over 15 MB is refused before
+      anything is sent.
+    - **Upload and review.** The progress bar shows, then the review page opens.
+21. **Review:**
+    - 5 rows, no problems, total **2,232.40 kg**. The Total line from the file isn't a roll, so it
+      isn't there.
+    - Values copied down from "-" are grey.
+    - **Confirm 5 rolls** opens **IN-000001** with its rolls.
+22. **Fixing a file with mistakes:** upload `delivery-mill-b-with-mistakes.xlsx` for **Mill B**,
+    invoice `MB-2291`.
+    - Problems sit on the exact cells: "Not in the film list", "Enter a number", and both T 9002
+      rows ("Same roll number as row 8" / "… row 5").
+    - **Needs attention** lists only those rows. **Confirm** stays off until they're fixed.
+    - Click a value to edit its row. Enter saves and Escape cancels.
+      1. Type `bopp` for the film: it is saved as **BOPP**.
+      2. Change `abc` to `375.5`.
+      3. Rename the second T 9002 to `T 9005`. Both markers clear.
+    - **Confirm** now asks you to accept the weight warning. **Accept and confirm** makes
+      **IN-000002**, with the scale weights recorded as weighed on receipt, by you.
+23. **The same file twice:** upload `delivery-mill-a.csv` again.
+    - The review warns "This file was already received in IN-000001" and "Invoice MA-1001 … was
+      already received", with links.
+    - Every row shows "Already received in IN-000001".
+    - **Discard** throws the draft and its file away.
+24. **Unfinished deliveries:** upload a file and leave the review without confirming. It is listed
+    under **Your unfinished deliveries** on Receive stock, where you can resume or discard it.
+    Unconfirmed ones are cleared automatically after a day (`IMPORT_DRAFT_RETENTION_HOURS`).
+25. **Inwards** (sidebar):
+    - Search `MB-2291`, filter by supplier, and open an inward to page through its rolls.
+    - In the incognito window, Demo Staff (a viewer) sees **Inwards** but not **Receive stock**.
+26. Optional: **Settings → Receiving**.
+    - **Roll numbers = RollSync numbers:** the next delivery's rolls become **RS 000001…**, and each
+      keeps the mill's number.
+    - **Weigh on arrival:** every roll needs a scale weight before Confirm.
+
+    Set both back afterwards. In the **Audit log**, each delivery is listed under the area
+    **Inward**.
 
 ---
 

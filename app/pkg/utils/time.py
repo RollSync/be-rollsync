@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, tzinfo
 
 RFC3339_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -17,3 +17,8 @@ def toUtc(value: datetime) -> datetime:
 # The timestamp as RFC 3339 in UTC, e.g. "2026-12-19T08:30:00Z".
 def formatRfc3339(value: datetime) -> str:
     return toUtc(value).strftime(RFC3339_FORMAT)
+
+
+# Today's date where the business is (the TIMEZONE setting's zone).
+def todayIn(zone: tzinfo) -> date:
+    return datetime.now(zone).date()

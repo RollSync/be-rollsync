@@ -67,6 +67,12 @@ class MasterServiceInf[KeyT, OutT: BaseModel](ABC):
     async def update(self, actor: Actor, change: MasterChange[KeyT]) -> OutT: ...
 
 
+# Films and treatments can also be read whole, to check names against.
+class NamedServiceInf[OutT: BaseModel](MasterServiceInf[str, OutT]):
+    @abstractmethod
+    async def allRows(self) -> list[OutT]: ...
+
+
 # Customers and suppliers.
 class PartyService[PartyT: (Customer, Supplier), OutT: BaseModel](MasterServiceInf[int, OutT]):
     def __init__(self, dependencies: PartyServiceDependencies[PartyT, OutT]) -> None:
@@ -130,7 +136,7 @@ class PartyService[PartyT: (Customer, Supplier), OutT: BaseModel](MasterServiceI
 
 # Films and treatments. Their key is the name, which the audit log keeps in
 # the summary (its entity_id column holds numeric ids only).
-class NamedService[NamedT: (Film, Treatment), OutT: BaseModel](MasterServiceInf[str, OutT]):
+class NamedService[NamedT: (Film, Treatment), OutT: BaseModel](NamedServiceInf[OutT]):
     def __init__(self, dependencies: NamedServiceDependencies[NamedT, OutT]) -> None:
         self.session = dependencies.session
         self.rows: NamedRepositoryInf[NamedT] = dependencies.rows
@@ -141,6 +147,11 @@ class NamedService[NamedT: (Film, Treatment), OutT: BaseModel](MasterServiceInf[
         async with transaction(self.session):
             result = await self.rows.pageRows(filters, params)
         return pageOf(self.kind, result, params)
+
+    async def allRows(self) -> list[OutT]:
+        async with transaction(self.session):
+            rows = await self.rows.allRows()
+        return [self.kind.outType.model_validate(row) for row in rows]
 
     async def getRow(self, key: str) -> OutT:
         async with transaction(self.session):

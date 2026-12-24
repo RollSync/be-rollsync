@@ -2,9 +2,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AfterValidator, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, Field, StringConstraints
 
-from app.schemas.schema_common import ApiModel, Email, Name, ShortText
+from app.schemas.schema_common import ApiModel, Email, Name, PatchModel, ShortText
 
 Gstin = Annotated[
     str,
@@ -13,24 +13,6 @@ Gstin = Annotated[
 ]
 Density = Annotated[Decimal, Field(gt=0, lt=10, max_digits=4, decimal_places=3)]
 TolerancePct = Annotated[Decimal, Field(ge=0, lt=100, max_digits=4, decimal_places=2)]
-
-
-# A PATCH body: fields not sent stay as they are; only `optional` fields may be
-# sent as null (to clear them), and at least one field must be sent.
-class PatchModel(ApiModel):
-    @model_validator(mode="after")
-    def checkSentFields(self) -> "PatchModel":
-        if not self.model_fields_set:
-            raise ValueError("Send at least one field to change")
-        required = set(self.model_fields_set) - self.clearableFields()
-        cleared = sorted(name for name in required if getattr(self, name) is None)
-        if cleared:
-            raise ValueError(f"These can't be empty: {', '.join(cleared)}")
-        return self
-
-    @classmethod
-    def clearableFields(cls) -> set[str]:
-        return set()
 
 
 class CustomerIn(ApiModel):
