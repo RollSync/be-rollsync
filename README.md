@@ -54,5 +54,10 @@ Migrations are expand, then migrate, then contract, so the previous release stil
 
 ## Deploy
 
-`deploy/` holds the compose files, the Caddyfile, `deploy.sh <tag>` (migrate, start, health check,
-automatic roll back) and `backup.sh`. Copy `deploy/.env.example` to `.env` next to them on the server.
+Merging to `main` deploys to staging, then to production after approval (GitHub Actions, AWS
+Mumbai). Setting it up, step by step: [docs/deploy/aws-deployment.md](docs/deploy/aws-deployment.md).
+
+`deploy/` holds the compose file, the Caddyfile, `deploy.sh <api|web> <tag>` (migrate, start, health
+check, automatic roll back), `backup.sh`, and `aws/` (server first boot, the pipeline's server-side
+script, IAM policies). On AWS the server's `.env` comes from SSM Parameter Store; on-prem, copy
+`deploy/.env.example` to `.env` next to the compose file.

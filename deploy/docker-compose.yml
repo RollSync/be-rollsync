@@ -1,10 +1,11 @@
 # Production and staging (system design §6, §12). Same file on AWS and on-prem.
-# On-prem: COMPOSE_PROFILES=onprem adds postgres and cloudflared.
+# COMPOSE_PROFILES: localdb adds a postgres container (on-prem, and staging on AWS instead of RDS);
+# tunnel adds cloudflared (on-prem). On-prem: COMPOSE_PROFILES=localdb,tunnel. Production on AWS: empty.
 # Migrations (SQL files in migrations/postgres): docker compose run --rm migrate   (deploy.sh does this)
 name: rollsync
 
 x-app: &app
-  image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/rollsync-api:${APP_TAG:-latest}
+  image: ${IMAGE_REGISTRY:?set IMAGE_REGISTRY}/rollsync-api:${APP_TAG:-latest}
   env_file: .env
   restart: unless-stopped
   volumes:
@@ -20,7 +21,7 @@ x-app: &app
 services:
   caddy:
     # The frontend repo builds this image: Caddy plus the React static files in /srv.
-    image: ghcr.io/${GHCR_OWNER}/rollsync-web:${WEB_TAG:-latest}
+    image: ${IMAGE_REGISTRY}/rollsync-web:${WEB_TAG:-latest}
     restart: unless-stopped
     ports:
       - "80:80"
@@ -54,12 +55,14 @@ services:
 
   postgres:
     image: postgres:16
-    profiles: [onprem]
+    profiles: [localdb]
     restart: unless-stopped
     environment:
       POSTGRES_USER: rollsync
       POSTGRES_DB: rollsync
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      # No ":?" here: compose checks every service, even ones whose profile is off. Postgres
+      # itself refuses to start without a password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -70,11 +73,12 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:latest
-    profiles: [onprem]
+    profiles: [tunnel]
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+      # cloudflared refuses to start without a token.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on: [caddy]
 
 volumes:

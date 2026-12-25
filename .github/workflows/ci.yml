@@ -1,0 +1,26 @@
+# Checks on every pull request, and before every deploy (deploy.yml calls this).
+# A pull request can't merge while these fail (branch protection on main).
+name: ci
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.14.0"
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy app tests
+      - run: uv run lint-imports
+      # Tests start their own Postgres 16 container (testcontainers); the runner has Docker.
+      - run: uv run pytest -q -W error::pytest.PytestUnraisableExceptionWarning

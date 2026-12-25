@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "rulePriority": 1,
+      "description": "Keep the newest 40 images, enough to roll back weeks of merges",
+      "selection": {
+        "tagStatus": "any",
+        "countType": "imageCountMoreThan",
+        "countNumber": 40
+      },
+      "action": { "type": "expire" }
+    }
+  ]
+}
