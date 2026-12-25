@@ -1,0 +1,67 @@
+# Merge to main: checks, then one arm64 image pushed to ECR (tagged with the commit), then
+# staging automatically, then production once a reviewer approves the "production"
+# environment. See docs/deploy/aws-deployment.md.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  # "Run workflow" in the Actions tab: the first deploy, or a redeploy after a settings change.
+  # Run it on main: AWS only trusts main (deploy/aws/iam/github-trust-policy.json).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: checks
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      # The servers are Graviton (t4g): the image is built for arm64 under QEMU.
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/rollsync-api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  staging:
+    needs: image
+    uses: ./.github/workflows/deploy-server.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: staging
+      component: api
+      tag: ${{ github.sha }}
+
+  production:
+    needs: staging
+    uses: ./.github/workflows/deploy-server.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: production
+      component: api
+      tag: ${{ github.sha }}

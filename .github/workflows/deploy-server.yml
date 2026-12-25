@@ -1,0 +1,101 @@
+# Puts one image tag live on one environment's EC2 server through SSM Run Command (no SSH).
+# Called by this repo's deploy.yml (api) and by fe-rollsync's deploy.yml (web), so the
+# deploy steps live in one place. The job runs in the caller's GitHub environment, so the
+# environment's variables and its approval rule apply.
+name: deploy-server
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: staging | production
+        type: string
+        required: true
+      component:
+        description: api (also uploads deploy/ to the server) | web
+        type: string
+        required: true
+      tag:
+        description: The image tag to deploy
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.PUBLIC_URL }}
+    # One deploy at a time per environment from this repo; deploy.sh also locks on the server.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      COMPONENT: ${{ inputs.component }}
+      TAG: ${{ inputs.tag }}
+      DEPLOY_BUCKET: ${{ vars.DEPLOY_BUCKET }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: inputs.component == 'api'
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The server files (compose, Caddyfile, scripts, roles.sql) travel with the API, per
+      # environment, so production only gets them once its deploy is approved.
+      - name: Upload the server files
+        if: inputs.component == 'api'
+        run: |
+          aws s3 sync deploy/ "s3://$DEPLOY_BUCKET/$ENVIRONMENT/" --delete --only-show-errors \
+            --exclude ".env" --exclude ".deployed_*" --exclude ".caddyfile_sha"
+
+      - name: Deploy on the server
+        run: |
+          set -euo pipefail
+          instance=$(aws ec2 describe-instances \
+            --filters "Name=tag:rollsync-env,Values=$ENVIRONMENT" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[].Instances[].InstanceId' --output text)
+          if [[ -z "$instance" || "$instance" =~ [[:space:]] ]]; then
+            echo "::error::expected one running EC2 instance tagged rollsync-env=$ENVIRONMENT, found '$instance'"
+            exit 1
+          fi
+
+          sync=""
+          if [[ "$COMPONENT" == api ]]; then
+            sync="aws s3 sync s3://$DEPLOY_BUCKET/$ENVIRONMENT/ /opt/rollsync/ --delete --only-show-errors --region $AWS_REGION --exclude .env --exclude '.deployed_*' --exclude .caddyfile_sha
+          chmod +x /opt/rollsync/*.sh /opt/rollsync/aws/*.sh"
+          fi
+          script="set -euo pipefail
+          export PATH=/usr/local/bin:\$PATH
+          $sync
+          /opt/rollsync/aws/remote-deploy.sh $ENVIRONMENT $COMPONENT $TAG"
+
+          commandId=$(aws ssm send-command --instance-ids "$instance" \
+            --document-name AWS-RunShellScript --timeout-seconds 600 \
+            --comment "rollsync $COMPONENT ${TAG:0:12} to $ENVIRONMENT" \
+            --parameters "$(jq -nc --arg s "$script" '{commands: [$s], executionTimeout: ["900"]}')" \
+            --query Command.CommandId --output text)
+          echo "SSM command $commandId on $instance"
+
+          status=Pending
+          for _ in $(seq 1 200); do
+            status=$(aws ssm get-command-invocation --command-id "$commandId" --instance-id "$instance" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed|Cancelling) sleep 5 ;; *) break ;; esac
+          done
+
+          aws ssm get-command-invocation --command-id "$commandId" --instance-id "$instance" \
+            --query StandardOutputContent --output text
+          aws ssm get-command-invocation --command-id "$commandId" --instance-id "$instance" \
+            --query StandardErrorContent --output text >&2
+          if [[ "$status" != Success ]]; then
+            echo "::error::deploy of $COMPONENT ${TAG:0:12} to $ENVIRONMENT ended with status $status"
+            exit 1
+          fi
