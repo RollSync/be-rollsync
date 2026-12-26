@@ -9,12 +9,12 @@ import pytest
 from app.constants.const_inward import INWARD_FIELDS
 from app.constants.const_rolls import RollNumberMode, WeightBasis
 from app.pkg.excel.table_scanner import headerKey
-from app.services.service_inward_checks import (
-    CellNote,
-    CheckRules,
-    DraftRowChecker,
+from app.services.service_inward_checks import CellNote, CheckRules, DraftRowChecker, RowStanding
+from app.services.service_roll_fields import (
+    MasterCatalogs,
     MasterFacts,
-    RowStanding,
+    ScaleFacts,
+    scaleDifference,
 )
 
 RULES = CheckRules(
@@ -23,12 +23,14 @@ RULES = CheckRules(
     weighOnReceipt=False,
     scaleWarnPct=Decimal("1.5"),
     sizeTolerancePct=Decimal(3),
-    films={
-        "bopp": MasterFacts("BOPP", True, Decimal("0.905")),
-        "old film": MasterFacts("Old Film", False, None),
-        "pet": MasterFacts("PET", True, None),
-    },
-    treatments={"corona": MasterFacts("Corona", True), "none": MasterFacts("None", False)},
+    catalogs=MasterCatalogs(
+        films={
+            "bopp": MasterFacts("BOPP", True, Decimal("0.905")),
+            "old film": MasterFacts("Old Film", False, None),
+            "pet": MasterFacts("PET", True, None),
+        },
+        treatments={"corona": MasterFacts("Corona", True), "none": MasterFacts("None", False)},
+    ),
 )
 GOOD: dict[str, str | None] = {
     "rollNo": "S 101",
@@ -204,3 +206,21 @@ def testEveryHeaderNameMeansOneColumnOnly() -> None:
         for name in (rule.label, rule.key, *rule.aliases):
             key = headerKey(name)
             assert seen.setdefault(key, rule.key) == rule.key, name
+
+
+@pytest.mark.parametrize(
+    ("facts", "expected", "difference", "percent"),
+    [
+        # The scale weighs the core too: against a net mill weight it is added back.
+        (ScaleFacts(Decimal(512), Decimal(500), Decimal(10), WeightBasis.NET), 510, 2, "0.4"),
+        (ScaleFacts(Decimal(495), Decimal(500), None, WeightBasis.NET), 500, -5, "1.0"),
+        # A gross mill weight already holds the core.
+        (ScaleFacts(Decimal(512), Decimal(500), Decimal(10), WeightBasis.GROSS), 500, 12, "2.4"),
+    ],
+)
+def testTheScaleWeightIsComparedLikeTheMillWeighed(
+    facts: ScaleFacts, expected: int, difference: int, percent: str
+) -> None:
+    found = scaleDifference(facts)
+    assert (found.expectedKg, found.differenceKg) == (Decimal(expected), Decimal(difference))
+    assert found.percent == Decimal(percent)

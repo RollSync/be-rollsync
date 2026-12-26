@@ -1,36 +1,49 @@
 # Receiving stock from a delivery file. Uploading, reviewing and confirming
 # need RECEIVE_STOCK (a draft is seen only by the person who uploaded it);
-# reading inwards and their rolls needs VIEW_STOCK. Draft routes are declared
-# before /inwards/{inwardId}, so "drafts" is never read as an inward id.
+# reading inwards, their rolls and original files needs VIEW_STOCK. A received
+# delivery's details are changed with RECEIVE_STOCK; cancelling it needs
+# CANCEL_INWARD. Fixed paths (drafts, the template) are declared before
+# /inwards/{inwardId}, so they are never read as an inward id.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
+from fastapi.responses import StreamingResponse
 
 from app.core.auth import AuthContext
 from app.core.pagination import Page, PageParams, pageParams
 from app.core.permissions import Permission
-from app.core.response.factory import sendSuccessResponse
+from app.core.response.factory import sendFileResponse, sendStreamResponse, sendSuccessResponse
 from app.core.response.model import RestResponse
 from app.dependencies.deps_auth import require
 from app.dependencies.deps_inwards import (
+    getInwardChangeService,
     getInwardDraftService,
+    getInwardFileService,
     getInwardService,
     getInwardUploadService,
 )
 from app.schemas.schema_inwards import (
     DraftRowSavedOut,
     DraftRowView,
+    InwardCancelIn,
     InwardConfirmIn,
+    InwardDetailOut,
     InwardDetailsForm,
     InwardDetailsUpdateIn,
     InwardDraftOut,
     InwardDraftRowOut,
     InwardDraftRowUpdateIn,
+    InwardEditIn,
     InwardFilters,
     InwardOut,
     InwardRollOut,
     UploadRulesOut,
+)
+from app.services.service_inward_changes import (
+    InwardCancel,
+    InwardChangeServiceInf,
+    InwardEdit,
 )
 from app.services.service_inward_drafts import (
     DraftDetailsChange,
@@ -39,6 +52,7 @@ from app.services.service_inward_drafts import (
     DraftRowsRequest,
     InwardDraftServiceInf,
 )
+from app.services.service_inward_files import InwardFileServiceInf
 from app.services.service_inward_upload import DraftUpload, InwardUploadServiceInf
 from app.services.service_inwards import InwardListRequest, InwardRollsRequest, InwardServiceInf
 from app.services.service_uploads import UploadedFile
@@ -46,10 +60,13 @@ from app.services.service_uploads import UploadedFile
 router = APIRouter(prefix="/inwards", tags=["inwards"])
 
 InwardService = Annotated[InwardServiceInf, Depends(getInwardService)]
+ChangeService = Annotated[InwardChangeServiceInf, Depends(getInwardChangeService)]
+FileService = Annotated[InwardFileServiceInf, Depends(getInwardFileService)]
 DraftService = Annotated[InwardDraftServiceInf, Depends(getInwardDraftService)]
 UploadService = Annotated[InwardUploadServiceInf, Depends(getInwardUploadService)]
 Params = Annotated[PageParams, Depends(pageParams)]
 Receiver = Annotated[AuthContext, Depends(require(Permission.RECEIVE_STOCK))]
+Viewer = Annotated[AuthContext, Depends(require(Permission.VIEW_STOCK))]
 ReceiveStock = [Depends(require(Permission.RECEIVE_STOCK))]
 ViewStock = [Depends(require(Permission.VIEW_STOCK))]
 
@@ -140,12 +157,18 @@ async def deleteDraftRow(
     return sendSuccessResponse(await service.deleteRow(context, ref))
 
 
+# A blank delivery file with every column Receive stock reads.
+@router.get("/template.xlsx", dependencies=ReceiveStock)
+async def downloadTemplate(service: FileService) -> Response:
+    return sendFileResponse(await service.template())
+
+
 # Confirm a draft: creates the inward and its rolls. Safe to retry with the
 # same clientRequestId.
 @router.post("")
 async def confirmInward(
     body: InwardConfirmIn, context: Receiver, service: InwardService
-) -> RestResponse[InwardOut]:
+) -> RestResponse[InwardDetailOut]:
     return sendSuccessResponse(await service.confirm(context, body))
 
 
@@ -161,9 +184,12 @@ async def listInwards(
     return sendSuccessResponse(await service.listInwards(InwardListRequest(filters, params)))
 
 
-@router.get("/{inwardId}", dependencies=ViewStock)
-async def getInward(inwardId: int, service: InwardService) -> RestResponse[InwardOut]:
-    return sendSuccessResponse(await service.getInward(inwardId))
+# One inward and what the caller may do with it.
+@router.get("/{inwardId}")
+async def getInward(
+    inwardId: int, context: Viewer, service: InwardService
+) -> RestResponse[InwardDetailOut]:
+    return sendSuccessResponse(await service.getInward(context, inwardId))
 
 
 # The rolls an inward brought, in the file's order.
@@ -173,3 +199,31 @@ async def listInwardRolls(
 ) -> RestResponse[Page[InwardRollOut]]:
     request = InwardRollsRequest(inwardId=inwardId, params=params)
     return sendSuccessResponse(await service.listRolls(request))
+
+
+# Change a received delivery's details; send the version the form was opened with.
+@router.patch("/{inwardId}")
+async def updateInward(
+    inwardId: int, body: InwardEditIn, context: Receiver, service: ChangeService
+) -> RestResponse[InwardDetailOut]:
+    edit = InwardEdit(inwardId=inwardId, body=body)
+    return sendSuccessResponse(await service.editDetails(context, edit))
+
+
+# Cancel a delivery received by mistake: its rolls are removed. Only while
+# none of them has moved since it arrived.
+@router.post("/{inwardId}/cancel")
+async def cancelInward(
+    inwardId: int,
+    body: InwardCancelIn,
+    context: Annotated[AuthContext, Depends(require(Permission.CANCEL_INWARD))],
+    service: ChangeService,
+) -> RestResponse[InwardDetailOut]:
+    request = InwardCancel(inwardId=inwardId, body=body)
+    return sendSuccessResponse(await service.cancel(context, request))
+
+
+# The file the inward was received from.
+@router.get("/{inwardId}/file", dependencies=ViewStock)
+async def downloadInwardFile(inwardId: int, service: FileService) -> StreamingResponse:
+    return sendStreamResponse(await service.originalFile(inwardId))

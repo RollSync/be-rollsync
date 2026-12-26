@@ -3,7 +3,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -13,10 +13,10 @@ from app.constants.const_audit import AuditEntity
 from app.core.auth import Actor
 from app.core.database import transaction
 from app.core.errors.domain import ValidationError
-from app.core.pagination import Page, PageParams, PageResult
+from app.core.pagination import PageParams, PageResult
 from app.models.model_audit import AuditLog
 from app.repositories.repo_audit import AuditRepositoryInf, AuditRow
-from app.schemas.schema_audit import AuditFilters, AuditOut
+from app.schemas.schema_audit import AuditFilters, AuditOut, AuditPageOut
 from app.schemas.schema_common import PersonOut
 
 
@@ -27,6 +27,8 @@ class AuditEntry:
     entityId: int | None
     summary: str
     changes: dict[str, Any] | None = None
+    # why, when the person had to say
+    reason: str | None = None
 
 
 class AuditServiceInf(ABC):
@@ -48,6 +50,7 @@ class AuditService(AuditServiceInf):
             entityId=entry.entityId,
             summary=entry.summary,
             changes=entry.changes,
+            reason=entry.reason,
         )
         return (await self.audit.add(row)).id
 
@@ -65,7 +68,7 @@ def changedFields(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
 def jsonValue(value: Any) -> Any:
     if isinstance(value, Decimal):
         return str(value)
-    if isinstance(value, datetime):
+    if isinstance(value, date):
         return value.isoformat()
     return value
 
@@ -78,7 +81,7 @@ class AuditLogServiceDependencies:
 
 class AuditLogServiceInf(ABC):
     @abstractmethod
-    async def listEntries(self, filters: AuditFilters, params: PageParams) -> Page[AuditOut]: ...
+    async def listEntries(self, filters: AuditFilters, params: PageParams) -> AuditPageOut: ...
 
 
 # Reads the audit log for the admin's Audit log screen.
@@ -87,24 +90,30 @@ class AuditLogService(AuditLogServiceInf):
         self.session = deps.session
         self.audit = deps.audit
 
-    # Raises ValidationError for a filter that can't match anything sensible.
-    async def listEntries(self, filters: AuditFilters, params: PageParams) -> Page[AuditOut]:
+    # The record filtered on is named even when the page has none of its
+    # entries. Raises ValidationError for a filter that can't match anything
+    # sensible.
+    async def listEntries(self, filters: AuditFilters, params: PageParams) -> AuditPageOut:
         ensureFiltersMakeSense(filters)
         async with transaction(self.session):
             result = await self.audit.pageEntries(filters, params)
+            recordLabel = await self.filteredRecordLabel(filters)
         items = [toAuditOut(row) for row in result.items]
-        return Page[AuditOut].build(PageResult(items=items, total=result.total), params)
+        page = AuditPageOut.build(PageResult(items=items, total=result.total), params)
+        return page.model_copy(update={"recordLabel": recordLabel})
+
+    async def filteredRecordLabel(self, filters: AuditFilters) -> str | None:
+        if filters.entityType is None or filters.entityId is None:
+            return None
+        record = (filters.entityType, filters.entityId)
+        return (await self.audit.recordLabels([record])).get(record)
 
 
 def ensureFiltersMakeSense(filters: AuditFilters) -> None:
     if filters.system and filters.userId is not None:
-        raise fieldError("userId", "Choose a user or the system, not both")
+        raise ValidationError.ofField("userId", "Choose a user or the system, not both")
     if filters.since and filters.until and filters.since >= filters.until:
-        raise fieldError("until", "Must be after the start")
-
-
-def fieldError(field: str, reason: str) -> ValidationError:
-    return ValidationError(reason, data={"errors": [{"field": field, "reason": reason}]})
+        raise ValidationError.ofField("until", "Must be after the start")
 
 
 def toAuditOut(row: AuditRow) -> AuditOut:
@@ -119,7 +128,9 @@ def toAuditOut(row: AuditRow) -> AuditOut:
         action=entry.action,
         entityType=AuditEntity(entry.entityType),
         entityId=entry.entityId,
+        entityLabel=row.recordLabel,
         summary=entry.summary,
         changes=entry.changes,
+        reason=entry.reason,
         ip=str(entry.ip) if entry.ip is not None else None,
     )

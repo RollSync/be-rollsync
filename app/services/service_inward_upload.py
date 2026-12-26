@@ -35,7 +35,7 @@ from app.pkg.excel.sheet_reader import SheetError
 from app.pkg.excel.table_scanner import MissingColumns, RepeatedColumn
 from app.repositories.repo_inward_drafts import DraftRowRepositoryInf, InwardDraftRepositoryInf
 from app.schemas.schema_inwards import InwardDetailsIn, InwardDraftOut
-from app.services.service_draft_review import DraftReviewInf
+from app.services.service_draft_review import DetailCheck, DraftReviewInf
 from app.services.service_inward_drafts import InwardDraftServiceInf
 from app.services.service_inward_reading import DeliveryFile, DeliveryReaderInf, ReadRow
 from app.services.service_uploads import (
@@ -101,7 +101,7 @@ class InwardUploadService(InwardUploadServiceInf):
     # ResourceNotFound (supplier), ConflictError (too many open drafts) and
     # ServiceUnavailable (file storage down).
     async def createDraft(self, context: AuthContext, upload: DraftUpload) -> InwardDraftOut:
-        await self.review.checkDetails(upload.details)
+        await self.review.checkDetails(DetailCheck.ofDetails(upload.details))
         await self.ensureRoomForDraft(context)
         checked = await self.uploads.check(upload.file, INWARD_UPLOAD)
         intake = DraftIntake(details=upload.details, file=upload.file, checked=checked)

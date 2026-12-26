@@ -43,7 +43,7 @@ from app.schemas.schema_inwards import (
     InwardDraftRowUpdateIn,
     InwardRefOut,
 )
-from app.services.service_draft_review import DraftReviewInf
+from app.services.service_draft_review import DetailCheck, DraftReviewInf
 from app.services.service_uploads import (
     UploadServiceInf,
 )
@@ -156,7 +156,7 @@ class InwardDraftService(InwardDraftServiceInf):
         async with transaction(self.session):
             draft = await self.ownDraft(context, change.draftId, forUpdate=True)
             merged = InwardDetailsIn.model_validate(detailsOf(draft) | sent)
-            await self.review.checkDetails(merged)
+            await self.review.checkDetails(DetailCheck.ofDetails(merged))
             for field, value in sent.items():
                 setattr(draft, field, value)
             await self.drafts.reload(draft)

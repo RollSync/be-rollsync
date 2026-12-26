@@ -3,7 +3,7 @@
 
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError as PydanticValidationError
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DataError, DBAPIError
 from starlette.exceptions import HTTPException
 
 from app.core.errors.base import AppException
@@ -24,6 +24,9 @@ HTTP_STATUS_ERRORS: dict[int, type[AppException]] = {
     405: MethodNotAllowed,
     413: FileTooLarge,
 }
+# A value the database can't hold: a number or id out of range, or a character
+# text can't store (NUL). The request sent it, so it is the client's to fix.
+BAD_VALUE_MESSAGE = "A value is out of range or has characters that aren't allowed"
 
 
 class ErrorMapper:
@@ -59,10 +62,13 @@ class ErrorMapper:
             return ValidationError(str(exc.detail))
         return InternalError()
 
-    # Postgres refusals that mean "someone else got there first" or "try again".
+    # Postgres refusals that mean "someone else got there first" or "try
+    # again", and values the database can't hold (the driver or Postgres).
     def fromDatabase(self, exc: DBAPIError) -> AppException:
         if PostgresErrors.isConflict(exc) or PostgresErrors.isRetryable(exc):
             return ConflictError()
+        if isinstance(exc, DataError):
+            return ValidationError(BAD_VALUE_MESSAGE)
         return InternalError()
 
     # "body.items.0.rollNo" from Pydantic's location tuple.

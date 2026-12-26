@@ -2,7 +2,6 @@
 # left behind (the staleDrafts job's work).
 
 from collections.abc import AsyncIterator
-from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
@@ -11,7 +10,7 @@ from app.core.config import Settings
 from app.core.database import Database
 from app.dependencies.deps_files import buildFileStore
 from app.dependencies.deps_inwards import ReceivingKit, buildInwardDraftService
-from tests.api.test_route_inwards import API, GOOD_ROWS, csvOf, draftOf, upload
+from tests.api.test_route_inwards import API, GOOD_ROWS, csvOf, draftOf, storedFiles, upload
 from tests.support.accounts import DbProbe
 
 MB = 1024 * 1024
@@ -20,19 +19,6 @@ MB = 1024 * 1024
 @pytest.fixture
 def settings(settings: Settings) -> Settings:
     return settings.model_copy(update={"maxUploadMb": 1})
-
-
-@pytest.fixture
-async def masters(db: DbProbe) -> dict[str, int]:
-    await db.execute("INSERT INTO films (name) VALUES ('BOPP'), ('PET')")
-    await db.execute("INSERT INTO treatments (name) VALUES ('Corona')")
-    mill = await db.fetchval("INSERT INTO suppliers (name) VALUES ('Mill A') RETURNING id")
-    return {"mill": mill}
-
-
-def storedFiles(settings: Settings) -> list[Path]:
-    root = Path(settings.localFilesDir)
-    return [path for path in root.rglob("*") if path.is_file()] if root.exists() else []
 
 
 async def testADeclaredBodyOverTheLimitIsRefusedBeforeReading(staffClient: AsyncClient) -> None:

@@ -2,6 +2,7 @@
 # (FILE_STORE picks S3 or local disk; the bucket and folder come from the env).
 
 from enum import StrEnum
+from types import MappingProxyType
 
 BYTES_PER_MB = 1024 * 1024
 # Uploads are read, hashed and stored this many bytes at a time, never whole.
@@ -26,6 +27,15 @@ class FileType(StrEnum):
     XLSX = ".xlsx"
     CSV = ".csv"
 
+
+# How each kind of file is sent back (Content-Type, by its extension), and anything else.
+FILE_MEDIA_TYPES = MappingProxyType(
+    {
+        FileType.XLSX.value: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        FileType.CSV.value: "text/csv",
+    }
+)
+DEFAULT_MEDIA_TYPE = "application/octet-stream"
 
 # The first bytes of every .xlsx (it is a zip file).
 XLSX_SIGNATURE = b"PK\x03\x04"
@@ -68,3 +78,7 @@ UPLOAD_TOO_LARGE = "This file is larger than {maxMb} MB"
 # The form field a file is sent in: problems with the file are reported against it.
 FILE_FIELD = "file"
 UPLOAD_STORE_FAILED = "The file couldn't be saved. Try again in a minute"
+FILE_NOT_STORED = "The file is no longer in storage"
+FILE_READ_FAILED = "The file couldn't be read. Try again in a minute"
+# Files are read back from storage this many bytes at a time.
+DOWNLOAD_CHUNK_BYTES = BYTES_PER_MB

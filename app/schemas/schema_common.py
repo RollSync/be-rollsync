@@ -4,12 +4,20 @@
 import re
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 EMAIL_MAX_LENGTH = 254
 NAME_MAX_LENGTH = 200
 TEXT_MAX_LENGTH = 500
+NOTHING_TO_CHANGE = "Send at least one field to change"
 SECRET_INPUT_MAX_LENGTH = 1024
 
 
@@ -19,12 +27,13 @@ class ApiModel(BaseModel):
 
 
 # A PATCH body: fields not sent stay as they are; only `optional` fields may be
-# sent as null (to clear them), and at least one field must be sent.
+# sent as null (to clear them), and at least one field must be sent besides
+# the control fields (the version read, a reason).
 class PatchModel(ApiModel):
     @model_validator(mode="after")
     def checkSentFields(self) -> "PatchModel":
-        if not self.model_fields_set:
-            raise ValueError("Send at least one field to change")
+        if not set(self.model_fields_set) - self.controlFields():
+            raise ValueError(NOTHING_TO_CHANGE)
         required = set(self.model_fields_set) - self.clearableFields()
         cleared = sorted(name for name in required if getattr(self, name) is None)
         if cleared:
@@ -33,6 +42,10 @@ class PatchModel(ApiModel):
 
     @classmethod
     def clearableFields(cls) -> set[str]:
+        return set()
+
+    @classmethod
+    def controlFields(cls) -> set[str]:
         return set()
 
 
@@ -59,6 +72,10 @@ ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=T
 # Passwords and codes are never trimmed: spaces are allowed in passwords.
 SecretInput = Annotated[str, StringConstraints(min_length=1, max_length=SECRET_INPUT_MAX_LENGTH)]
 SixDigitCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
+# The version of a record an edit was based on (refused when it is stale).
+Version = Annotated[int, Field(gt=0)]
+# Why someone did something (required where it is asked for).
+Reason = Annotated[ShortText, StringConstraints(min_length=1)]
 
 
 # A user as other records show them: who did it, who changed it.

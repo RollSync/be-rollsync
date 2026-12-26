@@ -14,11 +14,14 @@ class SettingOut(ApiModel):
     key: str
     value: Any
     description: str
-    # int, number, bool, text, time, timeWindow or choice
+    # int, number, bool, text, time, timeWindow, choice or list (of texts)
     kind: str
     minimum: float | None
     maximum: float | None
+    # text: the longest value; list: the longest item
     maxLength: int | None
+    # list: the most items
+    maxItems: int | None
     choices: list[str]
     updatedAt: datetime
     updatedBy: PersonOut | None

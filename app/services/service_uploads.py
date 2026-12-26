@@ -14,8 +14,12 @@ from typing import BinaryIO
 
 from app.constants.const_files import (
     DEFAULT_FILE_STEM,
+    DEFAULT_MEDIA_TYPE,
     FILE_FIELD,
+    FILE_MEDIA_TYPES,
     FILE_NAME_MAX_LENGTH,
+    FILE_NOT_STORED,
+    FILE_READ_FAILED,
     NUL_BYTE,
     STORAGE_KEY_FORMAT,
     STORAGE_TOKEN_BYTES,
@@ -26,11 +30,12 @@ from app.constants.const_files import (
     XLSX_SIGNATURE,
     FileType,
 )
-from app.core.errors.domain import ValidationError
+from app.core.errors.domain import ResourceNotFound, ValidationError
 from app.core.errors.http import FileTooLarge, ServiceUnavailable
 from app.core.logs import AppLogger
+from app.core.response.factory import FileStream
 from app.pkg.files.file_inspector import FileInspector, FileTooBig
-from app.pkg.files.file_store import FileStore, FileStoreError
+from app.pkg.files.file_store import FileNotStored, FileStore, FileStoreError
 from app.pkg.utils.time import nowUtc
 
 # Path separators of any system and control characters, dropped from a file name.
@@ -71,6 +76,13 @@ class UploadServiceDependencies:
     logger: AppLogger
 
 
+# A stored file to send back: its storage key and the name it is saved under.
+@dataclass(frozen=True)
+class StoredDownload:
+    key: str
+    fileName: str
+
+
 class UploadServiceInf(ABC):
     @abstractmethod
     async def check(self, upload: UploadedFile, kind: UploadKind) -> CheckedUpload: ...
@@ -80,6 +92,9 @@ class UploadServiceInf(ABC):
 
     @abstractmethod
     async def remove(self, key: str) -> bool: ...
+
+    @abstractmethod
+    async def open(self, download: StoredDownload) -> FileStream: ...
 
 
 class UploadService(UploadServiceInf):
@@ -129,11 +144,27 @@ class UploadService(UploadServiceInf):
             return False
         return True
 
+    # The stored file, ready to send under its name, typed by the key's
+    # extension. Raises ResourceNotFound when it isn't in storage any more and
+    # ServiceUnavailable when storage fails.
+    async def open(self, download: StoredDownload) -> FileStream:
+        try:
+            stored = await self.fileStore.open(download.key)
+        except FileNotStored as err:
+            self.logger.warning("stored file missing", key=download.key)
+            raise ResourceNotFound(FILE_NOT_STORED) from err
+        except FileStoreError as err:
+            self.logger.error("file store failed", key=download.key, error=str(err))
+            raise ServiceUnavailable(FILE_READ_FAILED) from err
+        suffix = PurePosixPath(download.key).suffix.lower()
+        mediaType = FILE_MEDIA_TYPES.get(suffix, DEFAULT_MEDIA_TYPE)
+        return FileStream(chunks=stored.chunks(), fileName=download.fileName, mediaType=mediaType)
+
 
 # A problem with the uploaded file itself, reported against the file field
 # so the screen shows it under the file.
 def fileProblem(message: str) -> ValidationError:
-    return ValidationError(message, data={"errors": [{"field": FILE_FIELD, "reason": message}]})
+    return ValidationError.ofField(FILE_FIELD, message)
 
 
 # The file's type from its extension. Raises ValidationError when it isn't one

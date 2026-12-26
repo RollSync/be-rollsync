@@ -12,6 +12,8 @@ from app.routes import (
     route_masters,
     route_mfa,
     route_notify,
+    route_reports,
+    route_rolls,
     route_settings,
     route_users,
 )
@@ -27,3 +29,5 @@ apiRouter.include_router(route_audit.router)
 apiRouter.include_router(route_settings.router)
 apiRouter.include_router(route_notify.router)
 apiRouter.include_router(route_inwards.router)
+apiRouter.include_router(route_rolls.router)
+apiRouter.include_router(route_reports.router)

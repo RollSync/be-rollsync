@@ -31,20 +31,6 @@ def csvOf(*rows: str, header: str = HEADER) -> bytes:
     return ("\n".join([header, *rows]) + "\n").encode()
 
 
-@pytest.fixture
-async def masters(db: DbProbe) -> dict[str, int]:
-    await db.execute(
-        "INSERT INTO films (name, density_g_cm3) VALUES ('BOPP', 0.905), ('PET', NULL)"
-    )
-    await db.execute("INSERT INTO treatments (name) VALUES ('Corona')")
-    mill = await db.fetchval("INSERT INTO suppliers (name) VALUES ('Mill A') RETURNING id")
-    other = await db.fetchval("INSERT INTO suppliers (name) VALUES ('Mill B') RETURNING id")
-    closed = await db.fetchval(
-        "INSERT INTO suppliers (name, is_active) VALUES ('Old Mill', false) RETURNING id"
-    )
-    return {"mill": mill, "other": other, "closed": closed}
-
-
 async def setSetting(db: DbProbe, key: str, value: Any) -> None:
     await db.execute(
         "UPDATE app_settings SET value = $2::jsonb WHERE key = $1", key, json.dumps(value)

@@ -37,7 +37,8 @@ When adding or changing a feature, open these first and copy their shape. New co
 5. The users chain — [route_users.py](app/routes/route_users.py) → [deps_users.py](app/dependencies/deps_users.py) → [service_users.py](app/services/service_users.py) → [repo_users.py](app/repositories/repo_users.py) → [model_users.py](app/models/model_users.py): route guards, an input dataclass, one transaction per action, row locks, audit with `{old, new}`.
 6. [tests/conftest.py](tests/conftest.py) and [tests/support/](tests/support/) — every test gets a fresh migrated database (cloned from a template) and signed-in clients per role (`adminClient`, `staffClient`, `viewerClient`).
 
-When the first stock area lands (holds), its chain `route_holds.py` → `deps_holds.py` → `service_holds.py` → `repo_holds.py` becomes the golden chain for stock work: update this section in the same change.
+7. The rolls chain — the golden chain for stock work: [route_rolls.py](app/routes/route_rolls.py) → [deps_rolls.py](app/dependencies/deps_rolls.py) → [service_rolls.py](app/services/service_rolls.py) (reads) and [service_roll_edits.py](app/services/service_roll_edits.py) (changes) → [repo_rolls.py](app/repositories/repo_rolls.py). It shows list filters as a dependency (`Filters`, `Order`), counts and page from one `GROUP BY`, an edit with `version` (stale → `ConflictError` with `data.version`), status moves through `RollStateMachine`, and `actions` in a detail answer so the screen never guesses the rules.
+8. [services/service_roll_state.py](app/services/service_roll_state.py) — `RollStateMachine` (the only code that changes a roll's status, from `ROLL_TRANSITIONS`) and `RollEditPolicy` (which fields a role may edit by status). A new move (hold, dispatch, …) adds a `Transition` and, when made by hand, a `MOVE_PERMISSIONS` entry.
 
 ### 3.2 Workflow discipline
 
@@ -180,7 +181,8 @@ async def releaseHold(self, holdId: int) -> None:
 - Services and validators **raise**; `ExceptionMiddleware` (`core/middleware/exception_middleware.py`) renders every failure as the envelope and logs it once with where it was raised. Routes never build error JSON and never catch-and-swallow.
 - `ErrorMapper` (`core/errors/mapper.py`) is the **only** place that knows library exceptions (FastAPI, Pydantic, SQLAlchemy, Postgres SQLSTATEs via `PostgresErrors`). An unknown exception becomes `INTERNAL_SERVER_ERROR`, and its text never reaches the client.
 - Every JSON answer is `RestResponse {code, message, data}`. Success is code `"00000"` through `sendSuccessResponse(...)`; a list returns `Page[T]` (`{items, total, page, pages}`) as `data`. Never return a raw dict from a route.
-- A file download returns `sendFileResponse(FileDownload(...))` — the bytes with a download name, not the envelope. Files are always served through the API with a permission check, never by a public link.
+- A file download returns `sendFileResponse(FileDownload(...))` — the bytes with a download name, not the envelope. A stored file or a big generated one (an Excel export) is streamed with `sendStreamResponse(FileStream(...))`: open stored files with `UploadService.open(StoredDownload(...))`, build workbooks with `pkg/excel/xlsx_writer.py` into a `SpooledTemporaryFile` on a worker thread (see `service_reports.py`), never in memory whole. Files are always served through the API with a permission check, never by a public link.
+- Field problems are raised with `ValidationError.ofField(field, reason)` or `ValidationError.ofFields([FieldProblem(...), ...])` (every bad field at once, the first one's reason as the message). Never build `{"field", "reason"}` dicts by hand.
 - Repositories return `None` for "not found"; the service raises `ResourceNotFound`. A storage failure is wrapped with `raise DomainError(...) from err`.
 
 ```python
@@ -196,7 +198,10 @@ async def getHold(self, holdId: int) -> HoldOut:
 
 - Every path starts with `/api/v1` (`app/constants/const_app.py`). Bodies are JSON with **camelCase** fields; database columns stay snake_case.
 - Error codes in use: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `STEP_UP_REQUIRED` 403, `RESOURCE_NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `SWAP_CHECK_REQUIRED` 409, `FILE_TOO_LARGE` 413, `RATE_LIMITED` 429, `SERVICE_UNAVAILABLE` 503, `INTERNAL_SERVER_ERROR` 500.
-- Lists take `?page=&limit=` through the `pageParams` dependency (default 50, at most 200).
+- Lists take `?page=&limit=` through the `pageParams` dependency (default 50, at most 200). A filter that takes several values is a repeated query param (`?film=A&film=B`, at most `ROLL_FILTER_MAX_VALUES`); an empty value means "none" (`FILTER_NONE_VALUE`).
+- A PATCH body extends `PatchModel`: only sent fields count, `null` clears a field in `clearableFields`, and `controlFields` (`version`, `reason`) don't count as a change, so a body with nothing else is refused. Sending only unchanged values saves nothing and keeps the version.
+- Roll fields are read with `FieldReader` (`services/service_roll_fields.py`) — the same rules for a delivery file's cells and a roll edit, so "1,250.5 kg" means the same in both. Never write a second parser.
+- A setting of kind `list` (`SettingRule(SETTING_LIST, maxLength, maxItems)`) is read with `SettingsService.getTextList`; items are saved trimmed and must differ ignoring case.
 - Create calls carry `clientRequestId` (and scans `clientScanId`): a repeat returns the first result. Edits carry `version` and are refused when it is stale. (This starts with holds and inwards; users and master lists have neither column, and their unique emails and names answer a repeat with `CONFLICT`.)
 - Every route declares an auth rule from `dependencies/deps_auth.py`: `require(Permission.X)`, `requireStepUp(Permission.X)` for risky actions (system design §11), or `allowStages(...)` for the routes that finish signing in. Only the health routes and `POST /auth/login` are public; `tests/api/test_route_guards.py` fails on any other route without a rule.
 - The signed-in caller comes from the route's guard (`context: Annotated[AuthContext, Depends(require(...))]`); pass `context.actor()` to the service. Never take a user id for "who did it" from the body.
@@ -254,7 +259,7 @@ Hard prohibitions. If a change needs one of these, the design is wrong — stop 
 - Never leave wiring incomplete: a service no `deps_*` builds, a route not mounted, a job not listed, or an error type nothing raises.
 - Never keep module-level mutable state or create dependencies inside methods.
 - Never use snake_case or a leading underscore for a function, method, variable, parameter or attribute.
-- Never change a roll's status outside `RollStateMachine` (`services/roll_state.py`), and never change stock from a scan: only Finalize, Approve or a desktop action does.
+- Never change a roll's status outside `RollStateMachine` (`services/service_roll_state.py`), and never change stock from a scan: only Finalize, Approve or a desktop action does.
 
 ## 15. Background Jobs
 
