@@ -9,9 +9,17 @@ from typing import Any, BinaryIO
 from boto3.s3.transfer import TransferConfig
 from botocore.exceptions import BotoCoreError, ClientError
 
-from app.pkg.files.file_store import FileStore, FileStoreError
+from app.pkg.files.file_store import (
+    BlockingStoredFile,
+    FileNotStored,
+    FileStore,
+    FileStoreError,
+    StoredFile,
+)
 
 KEY_SEPARATOR = "/"
+# The error codes S3 answers with for a key that isn't there.
+MISSING_CODES = frozenset({"NoSuchKey", "404"})
 
 
 @dataclass(frozen=True)
@@ -29,6 +37,7 @@ class S3FileStore(FileStore):
         self.client = client
         self.bucket = options.bucket
         self.prefix = options.prefix.strip(KEY_SEPARATOR)
+        self.chunkBytes = options.chunkBytes
         self.transfer = TransferConfig(
             multipart_threshold=options.chunkBytes,
             multipart_chunksize=options.chunkBytes,
@@ -54,6 +63,19 @@ class S3FileStore(FileStore):
             )
         except (BotoCoreError, ClientError) as err:
             raise FileStoreError(f"S3 delete of {key} failed: {err}") from err
+
+    async def open(self, key: str) -> StoredFile:
+        try:
+            found = await asyncio.to_thread(
+                self.client.get_object, Bucket=self.bucket, Key=self.objectKey(key)
+            )
+        except ClientError as err:
+            if err.response.get("Error", {}).get("Code") in MISSING_CODES:
+                raise FileNotStored(f"{key} is not stored") from err
+            raise FileStoreError(f"S3 download of {key} failed: {err}") from err
+        except BotoCoreError as err:
+            raise FileStoreError(f"S3 download of {key} failed: {err}") from err
+        return BlockingStoredFile(found["Body"], self.chunkBytes)
 
     def objectKey(self, key: str) -> str:
         return f"{self.prefix}{KEY_SEPARATOR}{key}" if self.prefix else key

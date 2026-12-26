@@ -224,8 +224,7 @@ def mfaEntry(action: str, userId: int) -> AuditEntry:
 
 
 def wrongCode() -> ValidationError:
-    reason = "That code is not right"
-    return ValidationError(reason, data={"errors": [{"field": "code", "reason": reason}]})
+    return ValidationError.ofField("code", "That code is not right")
 
 
 def tooManyCodes() -> Unauthorized:

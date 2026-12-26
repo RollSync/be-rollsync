@@ -12,7 +12,14 @@ from pydantic import ConfigDict, Field, StringConstraints
 
 from app.constants.const_inward import DraftStatus, FieldKind
 from app.constants.const_rolls import RollNumberMode, RollStatus, WeightBasis
-from app.schemas.schema_common import ApiModel, NamedRefOut, PatchModel, PersonOut
+from app.schemas.schema_common import (
+    ApiModel,
+    NamedRefOut,
+    PatchModel,
+    PersonOut,
+    Reason,
+    Version,
+)
 
 INVOICE_NO_MAX_LENGTH = 60
 # The longest text a review-grid cell accepts (each column has its own, smaller rule).
@@ -160,6 +167,43 @@ class InwardOut(ApiModel):
     totalMillWeightKg: Decimal
     createdBy: PersonOut
     createdAt: datetime
+    # sent back with an edit of the delivery details
+    version: int
+    cancelledAt: datetime | None
+    cancelledBy: PersonOut | None
+    cancelReason: str | None
+
+
+# What the caller may do with an inward now. touchedRolls counts the rolls
+# that moved since they arrived (cancel needs none); None when cancel isn't
+# open to the caller anyway (no permission, or the inward is cancelled).
+class InwardActionsOut(ApiModel):
+    edit: bool
+    cancel: bool
+    touchedRolls: int | None
+
+
+class InwardDetailOut(InwardOut):
+    actions: InwardActionsOut
+
+
+# A change to a received delivery's details: the same checks as Receive stock.
+# version is the one the form was opened with.
+class InwardEditIn(PatchModel):
+    version: Version
+    supplierId: Annotated[int, Field(gt=0)] | None = None
+    supplierInvoiceNo: InvoiceNo | None = None
+    supplierInvoiceDate: date | None = None
+    receivedOn: date | None = None
+
+    @classmethod
+    def controlFields(cls) -> set[str]:
+        return {"version"}
+
+
+# Cancel an inward that was received by mistake (its rolls are removed).
+class InwardCancelIn(ApiModel):
+    reason: Reason
 
 
 # What GET /inwards filters by: the inward or invoice number, and the supplier.

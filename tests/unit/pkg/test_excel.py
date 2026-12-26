@@ -2,12 +2,14 @@
 # limits and ditto fill-down.
 
 import io
+import tempfile
 import zipfile
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from app.pkg.excel.csv_reader import CsvOptions, CsvReader
 from app.pkg.excel.ditto import DittoFiller, DittoMarks
@@ -22,6 +24,7 @@ from app.pkg.excel.table_scanner import (
     headerKey,
 )
 from app.pkg.excel.xlsx_reader import XlsxLimits, XlsxReader, textOf
+from app.pkg.excel.xlsx_writer import SheetColumn, SheetLayout, XlsxWriter
 
 CELLS = CellLimits(maxColumns=10, maxCellChars=50)
 CSV_OPTIONS = CsvOptions(
@@ -255,3 +258,34 @@ def testDittoWithNothingAboveStays() -> None:
     assert filler.fill({"film": "-"}).filled == frozenset()
     filler.fill({"film": None})
     assert filler.fill({"film": "-"}).values == {"film": "-"}
+
+
+LAYOUT = SheetLayout(title="Rolls", columns=(SheetColumn("Roll no.", 12), SheetColumn("Kg", 8)))
+
+
+def sheetTempFiles() -> set[Path]:
+    return set(Path(tempfile.gettempdir()).glob("openpyxl.*"))
+
+
+def testTheWriterMakesAWorkbookWithABoldFrozenHeader() -> None:
+    writer = XlsxWriter(LAYOUT)
+    writer.addRows([["S 1", Decimal("500.50")], ["S 2", None]])
+    target = io.BytesIO()
+    writer.save(target)
+    sheet = load_workbook(target).active
+    assert [[cell.value for cell in row] for row in sheet.iter_rows()] == [
+        ["Roll no.", "Kg"],
+        ["S 1", 500.5],
+        ["S 2", None],
+    ]
+    assert sheet.freeze_panes == "A2"
+    assert sheet["A1"].font.bold
+    assert sheet.column_dimensions["A"].width == 12
+
+
+def testADiscardedWorkbookLeavesNoTemporaryFile() -> None:
+    before = sheetTempFiles()
+    writer = XlsxWriter(LAYOUT)
+    writer.addRows([["S 1", 1]] * 50)
+    writer.discard()
+    assert sheetTempFiles() <= before

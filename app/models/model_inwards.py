@@ -1,6 +1,6 @@
 # Receiving: inwards, their rolls and the rolls' movement history (migrations
-# 20261219100400, 20261219101100 and 20261224100000), and the drafts an
-# uploaded file is read into before Confirm.
+# 20261219100400, 20261219101100, 20261224100000 and 20261225100000), and the
+# drafts an uploaded file is read into before Confirm.
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -47,6 +47,7 @@ class Inward(IdMixin, CreatedAtMixin, Base):
     cancelledBy: Mapped[int | None] = mapped_column("cancelled_by", ForeignKey("users.id"))
     cancelledAt: Mapped[datetime | None] = mapped_column("cancelled_at")
     cancelReason: Mapped[str | None] = mapped_column("cancel_reason")
+    version: Mapped[int] = mapped_column(Integer, server_default="1")
 
 
 class Roll(IdMixin, TimestampMixin, Base):

@@ -4,6 +4,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
+from types import MappingProxyType
 
 from app.constants.const_files import FileType
 from app.constants.const_rolls import RollNumberMode
@@ -168,6 +169,9 @@ INWARD_FIELDS: tuple[InwardFieldRule, ...] = (
     ),
 )
 
+# The same columns by key.
+INWARD_FIELD_RULES = MappingProxyType({rule.key: rule for rule in INWARD_FIELDS})
+
 # Cell values meaning "same as the row above" (compared ignoring case): a hyphen,
 # en and em dashes, a double quote, the ditto mark, and "do"/"ditto".
 DITTO_MARKS = frozenset({"-", "\u2013", "\u2014", '"', "\u3003", "do", "do.", "ditto"})
@@ -211,6 +215,7 @@ INWARD_FILE_TYPES = (FileType.XLSX, FileType.CSV)
 INWARD_SOURCE_EXCEL = "excel"
 # Inwards an upload may match (same file, same invoice) are only confirmed ones.
 INWARD_STATUS_CONFIRMED = "confirmed"
+INWARD_STATUS_CANCELLED = "cancelled"
 # Drafts removed per run of the staleDrafts job (the rest wait for the next run).
 STALE_DRAFTS_PER_RUN = 100
 # Where an uploaded delivery file's own problems are reported.
@@ -241,3 +246,31 @@ INWARD_CREATED_SUMMARY = (
     "Received {inwardNo}: 1 roll from {supplier}",
     "Received {inwardNo}: {count} rolls from {supplier}",
 )
+# Changing or cancelling an inward, and its files.
+INWARD_IS_CANCELLED = "This inward is cancelled"
+INWARD_ROLLS_MOVED = (
+    "1 roll has moved since it arrived, so this inward can't be cancelled",
+    "{count} rolls have moved since they arrived, so this inward can't be cancelled",
+)
+INWARD_NUMBER_CLASH = "A roll of this delivery has the same number as one in {inwardNo}"
+INWARD_NO_FILE = "This inward has no original file"
+INWARD_EDITED_SUMMARY = "Edited {inwardNo}: {fields}"
+INWARD_CANCELLED_SUMMARY = (
+    "Cancelled {inwardNo}, removing 1 roll: {reason}",
+    "Cancelled {inwardNo}, removing {count} rolls: {reason}",
+)
+# The delivery details an edit may change, with the names the audit summary uses.
+INWARD_DETAIL_LABELS = MappingProxyType(
+    {
+        "supplierId": "supplier",
+        "supplierInvoiceNo": "invoice no.",
+        "supplierInvoiceDate": "invoice date",
+        "receivedOn": "received date",
+    }
+)
+# The blank delivery file Receive stock offers: its sheet, file name and the
+# width of each column (at least this, or its header and some room).
+TEMPLATE_SHEET_TITLE = "Delivery"
+TEMPLATE_FILE_NAME = "rollsync-delivery-template.xlsx"
+TEMPLATE_MIN_COLUMN_WIDTH = 12
+TEMPLATE_COLUMN_PADDING = 4

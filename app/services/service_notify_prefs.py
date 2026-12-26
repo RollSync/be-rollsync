@@ -28,7 +28,7 @@ from app.constants.const_settings import (
 )
 from app.core.auth import AuthContext
 from app.core.database import transaction
-from app.core.errors.domain import ValidationError
+from app.core.errors.domain import FieldProblem, ValidationError
 from app.core.errors.http import RateLimited
 from app.core.permissions import Role
 from app.models.model_notify import NotificationKind
@@ -102,9 +102,9 @@ class NotifyPrefsService(NotifyPrefsServiceInf):
     ) -> NotifyPrefsOut:
         async with transaction(self.session):
             facts = await self.choiceFacts(context)
-            errors = ChoiceRules(facts.kinds, self.channels).errorsIn(choices)
-            if errors:
-                raise ValidationError(errors[0]["reason"], data={"errors": errors})
+            problems = ChoiceRules(facts.kinds, self.channels).problemsIn(choices)
+            if problems:
+                raise ValidationError.ofFields(problems)
             saved = [
                 ChannelChoice(kind=item.kind, channel=item.channel, enabled=item.enabled)
                 for item in choices
@@ -176,9 +176,9 @@ class ChoiceRules:
     kinds: Mapping[str, NotificationKind]
     channels: Sequence[str]
 
-    # One {"field", "reason"} per choice that can't be saved.
-    def errorsIn(self, choices: Sequence[ChannelChoiceIn]) -> list[dict[str, str]]:
-        errors = []
+    # One problem per choice that can't be saved.
+    def problemsIn(self, choices: Sequence[ChannelChoiceIn]) -> list[FieldProblem]:
+        problems = []
         seen: set[tuple[str, str]] = set()
         for index, item in enumerate(choices):
             reason = self.problemWith(item)
@@ -186,8 +186,8 @@ class ChoiceRules:
                 reason = "This alert and channel are listed twice"
             seen.add((item.kind, item.channel))
             if reason is not None:
-                errors.append({"field": f"choices.{index}", "reason": reason})
-        return errors
+                problems.append(FieldProblem(f"choices.{index}", reason))
+        return problems
 
     def problemWith(self, item: ChannelChoiceIn) -> str | None:
         kind = self.kinds.get(item.kind)

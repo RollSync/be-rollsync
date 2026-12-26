@@ -9,7 +9,13 @@ import uuid
 from pathlib import Path
 from typing import BinaryIO
 
-from app.pkg.files.file_store import FileStore, FileStoreError
+from app.pkg.files.file_store import (
+    BlockingStoredFile,
+    FileNotStored,
+    FileStore,
+    FileStoreError,
+    StoredFile,
+)
 
 PARTIAL_SUFFIX = ".part"
 
@@ -29,6 +35,16 @@ class LocalFileStore(FileStore):
             await asyncio.to_thread(path.unlink, missing_ok=True)
         except OSError as err:
             raise FileStoreError(f"Could not delete {key}: {err}") from err
+
+    async def open(self, key: str) -> StoredFile:
+        path = self.pathOf(key)
+        try:
+            handle = await asyncio.to_thread(path.open, "rb")
+        except FileNotFoundError as err:
+            raise FileNotStored(f"{key} is not stored") from err
+        except OSError as err:
+            raise FileStoreError(f"Could not open {key}: {err}") from err
+        return BlockingStoredFile(handle, self.chunkBytes)
 
     def write(self, path: Path, source: BinaryIO) -> None:
         partial = path.with_name(f".{path.name}.{uuid.uuid4().hex}{PARTIAL_SUFFIX}")

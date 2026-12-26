@@ -74,3 +74,53 @@ async def testFiltersThatContradictEachOtherAreRefused(adminClient: AsyncClient)
 
 async def testAnUnknownAreaIsRefused(adminClient: AsyncClient) -> None:
     assert (await adminClient.get(f"{AUDIT}?entityType=hold")).status_code == 400
+
+
+async def testEachEntryNamesItsRecordAsItIsCalledNow(
+    adminClient: AsyncClient, admin: SeededUser, db: DbProbe, masters: dict[str, int]
+) -> None:
+    sessionId = await db.fetchval(
+        "SELECT id FROM sessions WHERE user_id = $1 ORDER BY id DESC LIMIT 1", admin.id
+    )
+    records = [
+        ("supplier", masters["mill"], "Supplier touched"),
+        ("user", admin.id, "User touched"),
+        ("roll", 987654, "Roll that is gone"),
+        ("settings", None, "Settings touched"),
+        ("session", sessionId, "Signed in"),
+    ]
+    for area, recordId, summary in records:
+        await db.execute(
+            "INSERT INTO audit_log (action, entity_type, entity_id, summary)"
+            " VALUES ('test.touch', $1, $2, $3)",
+            area,
+            recordId,
+            summary,
+        )
+    await db.execute("UPDATE suppliers SET name = 'Mill A Pvt' WHERE id = $1", masters["mill"])
+    labels = {
+        item["summary"]: item["entityLabel"]
+        for item in await items(adminClient, "?action=test.touch")
+    }
+    assert labels == {
+        "Supplier touched": "Mill A Pvt",
+        "User touched": nameOf(admin),
+        "Roll that is gone": None,
+        "Settings touched": None,
+        # A sign-in is named by who signed in.
+        "Signed in": nameOf(admin),
+    }
+
+
+async def testAOneRecordPageNamesTheRecordEvenWithNoEntries(
+    adminClient: AsyncClient, masters: dict[str, int]
+) -> None:
+    response = await adminClient.get(
+        f"{AUDIT}?entityType=supplier&entityId={masters['other']}&action=none.such"
+    )
+    page = response.json()["data"]
+    assert (page["items"], page["recordLabel"]) == ([], "Mill B")
+    everything = (await adminClient.get(AUDIT)).json()["data"]
+    assert everything["recordLabel"] is None
+    gone = (await adminClient.get(f"{AUDIT}?entityType=roll&entityId=987654")).json()["data"]
+    assert gone["recordLabel"] is None
