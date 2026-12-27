@@ -15,6 +15,7 @@ class AuditEntity(StrEnum):
     TREATMENT = "treatment"
     SETTINGS = "settings"
     INWARD = "inward"
+    ROLL = "roll"
 
 
 ACTION_LOGIN = "auth.login"
@@ -49,3 +50,8 @@ MFA_AUDIT_SUMMARIES = MappingProxyType(
 
 ACTION_SETTINGS_UPDATE = "settings.update"
 ACTION_INWARD_CREATE = "inward.create"
+ACTION_INWARD_EDIT = "inward.edit"
+ACTION_INWARD_CANCEL = "inward.cancel"
+ACTION_ROLL_EDIT = "roll.edit"
+ACTION_ROLL_WRITE_OFF = "roll.write_off"
+ACTION_ROLL_RESTORE = "roll.restore"

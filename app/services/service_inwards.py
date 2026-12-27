@@ -19,6 +19,7 @@ from app.constants.const_inward import (
     INWARD_FILE_TYPES,
     INWARD_NOT_FOUND,
     INWARD_SOURCE_EXCEL,
+    INWARD_STATUS_CONFIRMED,
     REQUEST_ID_USED,
     DraftStatus,
 )
@@ -27,6 +28,7 @@ from app.core.auth import AuthContext
 from app.core.database import transaction
 from app.core.errors.domain import ConflictError, ResourceNotFound, ValidationError
 from app.core.pagination import Page, PageParams, PageResult
+from app.core.permissions import Permission
 from app.models.model_inwards import Inward, InwardDraft
 from app.pkg.utils.text import pluralOf
 from app.pkg.utils.time import nowUtc
@@ -35,16 +37,14 @@ from app.repositories.repo_inward_drafts import (
     DraftRowRepositoryInf,
     InwardDraftRepositoryInf,
 )
-from app.repositories.repo_inwards import (
-    InwardRepositoryInf,
-    InwardRollRepositoryInf,
-    InwardView,
-    RollsFromDraft,
-)
+from app.repositories.repo_inward_rolls import InwardRollRepositoryInf, RollsFromDraft
+from app.repositories.repo_inwards import InwardRepositoryInf, InwardView
 from app.schemas.schema_common import NamedRefOut, PersonOut
 from app.schemas.schema_inwards import (
+    InwardActionsOut,
     InwardColumnOut,
     InwardConfirmIn,
+    InwardDetailOut,
     InwardFilters,
     InwardOut,
     InwardRollOut,
@@ -106,13 +106,13 @@ class InwardServiceInf(ABC):
     async def uploadRules(self) -> UploadRulesOut: ...
 
     @abstractmethod
-    async def confirm(self, context: AuthContext, body: InwardConfirmIn) -> InwardOut: ...
+    async def confirm(self, context: AuthContext, body: InwardConfirmIn) -> InwardDetailOut: ...
 
     @abstractmethod
     async def listInwards(self, request: InwardListRequest) -> Page[InwardOut]: ...
 
     @abstractmethod
-    async def getInward(self, inwardId: int) -> InwardOut: ...
+    async def getInward(self, context: AuthContext, inwardId: int) -> InwardDetailOut: ...
 
     @abstractmethod
     async def listRolls(self, request: InwardRollsRequest) -> Page[InwardRollOut]: ...
@@ -158,18 +158,18 @@ class InwardService(InwardServiceInf):
     # with problems, warnings not accepted, supplier inactive),
     # ResourceNotFound (draft) and ConflictError (request id used by someone
     # else, or a roll number taken by a Confirm running at the same moment).
-    async def confirm(self, context: AuthContext, body: InwardConfirmIn) -> InwardOut:
+    async def confirm(self, context: AuthContext, body: InwardConfirmIn) -> InwardDetailOut:
         request = ConfirmRequest(context=context, body=body)
         async with transaction(self.session):
             repeat = await self.repeatOf(request)
         if repeat is not None:
-            return await self.getInward(repeat)
+            return await self.getInward(context, repeat)
         outcome = await self.confirmDraft(request)
         if outcome.refusal is not None:
             raise outcome.refusal
         if outcome.inwardId is None:
             raise ResourceNotFound(DRAFT_NOT_FOUND)
-        return await self.getInward(outcome.inwardId)
+        return await self.getInward(context, outcome.inwardId)
 
     # Lock the draft (a retry that lost the race finds it gone and returns
     # the inward the first attempt made), re-check it, then receive it.
@@ -237,12 +237,26 @@ class InwardService(InwardServiceInf):
         items = [inwardOut(view) for view in result.items]
         return Page[InwardOut].build(PageResult(items=items, total=result.total), request.params)
 
-    async def getInward(self, inwardId: int) -> InwardOut:
+    # The inward and what the caller may do with it. Raises ResourceNotFound.
+    async def getInward(self, context: AuthContext, inwardId: int) -> InwardDetailOut:
         async with transaction(self.session):
             view = await self.inwards.view(inwardId)
-        if view is None:
-            raise ResourceNotFound(INWARD_NOT_FOUND)
-        return inwardOut(view)
+            if view is None:
+                raise ResourceNotFound(INWARD_NOT_FOUND)
+            actions = await self.actionsOf(view, context)
+        return InwardDetailOut(**inwardOut(view).model_dump(), actions=actions)
+
+    # A confirmed inward can be edited by RECEIVE_STOCK, and cancelled by
+    # CANCEL_INWARD while none of its rolls has moved.
+    async def actionsOf(self, view: InwardView, context: AuthContext) -> InwardActionsOut:
+        confirmed = view.inward.status == INWARD_STATUS_CONFIRMED
+        mayCancel = confirmed and context.can(Permission.CANCEL_INWARD)
+        touched = await self.rolls.touchedRollCount(view.inward.id) if mayCancel else None
+        return InwardActionsOut(
+            edit=confirmed and context.can(Permission.RECEIVE_STOCK),
+            cancel=touched == 0,
+            touchedRolls=touched,
+        )
 
     async def listRolls(self, request: InwardRollsRequest) -> Page[InwardRollOut]:
         async with transaction(self.session):
@@ -303,4 +317,10 @@ def inwardOut(view: InwardView) -> InwardOut:
         totalMillWeightKg=view.totalMillWeightKg,
         createdBy=PersonOut(id=inward.createdBy, fullName=view.createdByName),
         createdAt=inward.createdAt,
+        version=inward.version,
+        cancelledAt=inward.cancelledAt,
+        cancelledBy=PersonOut(id=inward.cancelledBy, fullName=view.cancelledByName or "")
+        if inward.cancelledBy is not None
+        else None,
+        cancelReason=inward.cancelReason,
     )

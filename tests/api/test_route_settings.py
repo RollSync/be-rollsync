@@ -71,6 +71,21 @@ async def testSavingTheSameValuesChangesNothing(adminClient: AsyncClient, db: Db
         ({"quiet_hours": "9pm-7am"}, "quiet_hours", "Is not in the right format"),
         ({"roll_number_mode": "other"}, "roll_number_mode", "Must be one of: mill, own"),
         ({"email_from": "not an address"}, "email_from", "Is not in the right format"),
+        ({"write_off_reasons": "Damaged"}, "write_off_reasons", "Must be a list of texts"),
+        ({"write_off_reasons": ["Lost", 3]}, "write_off_reasons", "Must be a list of texts"),
+        ({"write_off_reasons": []}, "write_off_reasons", "Add at least one"),
+        ({"write_off_reasons": ["a"] * 21}, "write_off_reasons", "Must have at most 20"),
+        ({"write_off_reasons": ["Lost", " "]}, "write_off_reasons", "Items can't be empty"),
+        (
+            {"write_off_reasons": ["x" * 41]},
+            "write_off_reasons",
+            "Each item must be at most 40 characters",
+        ),
+        (
+            {"write_off_reasons": ["Lost", " lost "]},
+            "write_off_reasons",
+            "Each item must be different",
+        ),
     ],
 )
 async def testBadValuesAreRefusedAndNothingIsSaved(
@@ -93,3 +108,16 @@ async def testSavingNeedsAFreshTwoFactorCode(adminClient: AsyncClient, db: DbPro
 
 async def testAnEmptyChangeIsRefused(adminClient: AsyncClient) -> None:
     assert (await adminClient.patch(SETTINGS, json={"values": {}})).status_code == 400
+
+
+async def testAListSettingIsSavedTrimmedAndUsedByWriteOff(
+    adminClient: AsyncClient,
+) -> None:
+    listed = (await adminClient.get(SETTINGS)).json()
+    reasons = next(item for item in listed["data"]["items"] if item["key"] == "write_off_reasons")
+    assert (reasons["kind"], reasons["maxItems"], reasons["maxLength"]) == ("list", 20, 40)
+    change = {"write_off_reasons": [" Burnt ", "Other"]}
+    response = await adminClient.patch(SETTINGS, json={"values": change})
+    assert valueOf(response.json(), "write_off_reasons") == ["Burnt", "Other"]
+    offered = (await adminClient.get("/api/v1/rolls/write-off-reasons")).json()["data"]
+    assert offered == {"reasons": ["Burnt", "Other"], "noteRequiredFor": ["Other"]}

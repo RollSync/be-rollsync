@@ -4,6 +4,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import ceil
+from typing import Self
 
 from pydantic import BaseModel
 
@@ -34,7 +35,7 @@ class Page[T](BaseModel):
     pages: int
 
     @classmethod
-    def build(cls, result: PageResult[T], params: PageParams) -> "Page[T]":
+    def build(cls, result: PageResult[T], params: PageParams) -> Self:
         return cls(
             items=list(result.items),
             total=result.total,

@@ -21,4 +21,6 @@ class AuditLog(IdMixin, Base):
     entityId: Mapped[int | None] = mapped_column("entity_id")
     summary: Mapped[str]
     changes: Mapped[dict[str, Any] | None]
+    # why, when the person had to say (migration 20261226100000)
+    reason: Mapped[str | None]
     ip: Mapped[Any] = mapped_column(INET, nullable=True)

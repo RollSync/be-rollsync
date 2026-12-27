@@ -7,7 +7,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import tzinfo
+from datetime import date, tzinfo
 from decimal import Decimal
 
 from app.constants.const_inward import (
@@ -23,7 +23,7 @@ from app.constants.const_settings import (
     SETTING_WEIGH_ON_RECEIPT,
     SETTING_WEIGHT_CHECK_TOLERANCE_PCT,
 )
-from app.core.errors.domain import ValidationError
+from app.core.errors.domain import FieldProblem, ValidationError
 from app.models.model_inwards import InwardDraft, InwardDraftRow
 from app.pkg.utils.time import todayIn
 from app.repositories.repo_inward_drafts import (
@@ -31,7 +31,7 @@ from app.repositories.repo_inward_drafts import (
     RepeatedRows,
     RowBatchQuery,
 )
-from app.repositories.repo_inwards import InwardRollRepositoryInf, ReceivedLookup
+from app.repositories.repo_inward_rolls import InwardRollRepositoryInf, ReceivedLookup
 from app.schemas.schema_inwards import InwardDetailsIn
 from app.schemas.schema_masters import FilmOut, SupplierOut, TreatmentOut
 from app.services.service_inward_checks import (
@@ -39,15 +39,28 @@ from app.services.service_inward_checks import (
     CheckedRow,
     CheckRules,
     DraftRowChecker,
-    MasterFacts,
     RowStanding,
-    masterKey,
 )
 from app.services.service_masters import MasterServiceInf, NamedServiceInf
+from app.services.service_roll_fields import loadCatalogs
 from app.services.service_settings import SettingsServiceInf
 
 # The delivery dates that can't be in the future.
 DATE_FIELDS = ("supplierInvoiceDate", "receivedOn")
+SUPPLIER_FIELD = "supplierId"
+
+
+# Delivery details to check: the supplier (None leaves it unchecked) and the
+# dates by field.
+@dataclass(frozen=True)
+class DetailCheck:
+    supplierId: int | None
+    dates: Mapping[str, date]
+
+    @classmethod
+    def ofDetails(cls, details: InwardDetailsIn) -> "DetailCheck":
+        dates = {field: getattr(details, field) for field in DATE_FIELDS}
+        return cls(supplierId=details.supplierId, dates=dates)
 
 
 # The run-time settings receiving depends on (Settings screen).
@@ -100,7 +113,7 @@ class DraftReviewInf(ABC):
     async def activeSupplier(self, supplierId: int) -> SupplierOut: ...
 
     @abstractmethod
-    async def checkDetails(self, details: InwardDetailsIn) -> None: ...
+    async def checkDetails(self, check: DetailCheck) -> None: ...
 
     @abstractmethod
     async def recheckAll(self, draft: InwardDraft) -> None: ...
@@ -134,21 +147,26 @@ class DraftReview(DraftReviewInf):
     async def activeSupplier(self, supplierId: int) -> SupplierOut:
         supplier = await self.suppliers.getRow(supplierId)
         if not supplier.isActive:
-            raise ValidationError(
-                SUPPLIER_INACTIVE,
-                data={"errors": [{"field": "supplierId", "reason": SUPPLIER_INACTIVE}]},
-            )
+            raise ValidationError.ofField(SUPPLIER_FIELD, SUPPLIER_INACTIVE)
         return supplier
 
-    # The delivery details: an active supplier, and dates not in the future
-    # (in the business's timezone). Raises ResourceNotFound and ValidationError.
-    async def checkDetails(self, details: InwardDetailsIn) -> None:
-        await self.activeSupplier(details.supplierId)
+    # Delivery details: an active supplier, and dates not in the future (in
+    # the business's timezone). Raises ResourceNotFound, and ValidationError
+    # naming every bad field.
+    async def checkDetails(self, check: DetailCheck) -> None:
+        problems: list[FieldProblem] = []
+        if check.supplierId is not None:
+            supplier = await self.suppliers.getRow(check.supplierId)
+            if not supplier.isActive:
+                problems.append(FieldProblem(SUPPLIER_FIELD, SUPPLIER_INACTIVE))
         today = todayIn(self.zone)
-        late = [field for field in DATE_FIELDS if getattr(details, field) > today]
-        if late:
-            errors = [{"field": field, "reason": DATE_IN_FUTURE} for field in late]
-            raise ValidationError(DATE_IN_FUTURE, data={"errors": errors})
+        problems += [
+            FieldProblem(field, DATE_IN_FUTURE)
+            for field, value in check.dates.items()
+            if value > today
+        ]
+        if problems:
+            raise ValidationError.ofFields(problems)
 
     # Every row of the draft, in row order, a batch at a time.
     async def recheckAll(self, draft: InwardDraft) -> None:
@@ -185,21 +203,13 @@ class DraftReview(DraftReviewInf):
 
     async def checkerFor(self, draft: InwardDraft) -> DraftRowChecker:
         receiving = await self.receivingSettings()
-        films = await self.films.allRows()
-        treatments = await self.treatments.allRows()
         rules = CheckRules(
             mode=receiving.mode,
             basis=WeightBasis(draft.millWeightBasis),
             weighOnReceipt=receiving.weighOnReceipt,
             scaleWarnPct=receiving.scaleWarnPct,
             sizeTolerancePct=receiving.sizeTolerancePct,
-            films={
-                masterKey(film.name): MasterFacts(film.name, film.isActive, film.densityGCm3)
-                for film in films
-            },
-            treatments={
-                masterKey(item.name): MasterFacts(item.name, item.isActive) for item in treatments
-            },
+            catalogs=await loadCatalogs(self.films, self.treatments),
         )
         return DraftRowChecker(rules)
 

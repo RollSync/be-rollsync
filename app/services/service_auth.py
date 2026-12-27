@@ -232,7 +232,7 @@ class AuthService(AuthServiceInf):
         async with transaction(self.session):
             user = await self.users.lockAccount(context.userId)
             if not await verifyPasswordAsync(body.currentPassword, user.passwordHash):
-                raise fieldError("currentPassword", "Current password is not right")
+                raise ValidationError.ofField("currentPassword", "Current password is not right")
             await self.users.setOwnPassword(user.id, newHash)
             await self.sessions.endAll(user.id, context.sessionId)
             token = await self.sessions.rotate(context.sessionId, mfaVerified=False)
@@ -313,15 +313,13 @@ def contextOf(found: SessionWithUser, ip: str | None) -> AuthContext:
 
 def ensureNewPasswordUsable(body: ChangePasswordIn) -> None:
     if body.newPassword == body.currentPassword:
-        raise fieldError("newPassword", "The new password must differ from the current one")
+        raise ValidationError.ofField(
+            "newPassword", "The new password must differ from the current one"
+        )
     try:
         checkPasswordRules(body.newPassword)
     except ValidationError as err:
-        raise fieldError("newPassword", err.message) from err
-
-
-def fieldError(field: str, reason: str) -> ValidationError:
-    return ValidationError(reason, data={"errors": [{"field": field, "reason": reason}]})
+        raise ValidationError.ofField("newPassword", err.message) from err
 
 
 def secondsUntil(moment: datetime) -> int:

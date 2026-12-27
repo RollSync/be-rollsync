@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from app.constants.const_audit import AuditEntity
+from app.core.pagination import Page
 from app.schemas.schema_common import ApiModel, PersonOut
 
 
@@ -36,6 +37,16 @@ class AuditOut(ApiModel):
     action: str
     entityType: AuditEntity
     entityId: int | None
+    # what the record is called now ("T 9001", "IN-000002", a person's name);
+    # None for an area without names or a record that is gone
+    entityLabel: str | None
     summary: str
     changes: dict[str, FieldChangeOut] | None
+    reason: str | None
     ip: str | None
+
+
+# A page of entries. recordLabel: what the record filtered on (entityType and
+# entityId) is called now, even when it has no entries in the page.
+class AuditPageOut(Page[AuditOut]):
+    recordLabel: str | None = None

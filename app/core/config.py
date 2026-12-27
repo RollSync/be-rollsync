@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     importMaxRows: int = Field(default=5000, gt=0, le=50000)
     importBatchRows: int = Field(default=500, gt=0, le=5000)
     importDraftRetentionHours: int = Field(default=24, gt=0, le=720)
+    # Excel downloads (the master list): rows read from the database and
+    # written per batch, so a download of every roll holds one batch in memory.
+    exportBatchRows: int = Field(default=2000, gt=0, le=20000)
 
     mailer: Literal["ses", "smtp", "fake"] = "fake"
     smtpHost: str | None = None

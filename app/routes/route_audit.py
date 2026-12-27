@@ -6,13 +6,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.constants.const_audit import AuditEntity
-from app.core.pagination import Page, PageParams, pageParams
+from app.core.pagination import PageParams, pageParams
 from app.core.permissions import Permission
 from app.core.response.factory import sendSuccessResponse
 from app.core.response.model import RestResponse
 from app.dependencies.deps_auth import require
 from app.dependencies.deps_common import getAuditLogService
-from app.schemas.schema_audit import AuditFilters, AuditOut
+from app.schemas.schema_audit import AuditFilters, AuditPageOut
 from app.services.service_audit import AuditLogServiceInf
 
 router = APIRouter(tags=["audit"])
@@ -34,7 +34,7 @@ async def listAudit(
     entityId: int | None = None,
     action: str | None = None,
     search: str | None = None,
-) -> RestResponse[Page[AuditOut]]:
+) -> RestResponse[AuditPageOut]:
     filters = AuditFilters(
         since=since,
         until=until,

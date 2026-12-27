@@ -17,16 +17,27 @@ from app.dependencies.deps_masters import getFilmService, getSupplierService, ge
 from app.pkg.files.file_inspector import FileInspector, InspectorLimits
 from app.pkg.files.file_store import FileStore
 from app.repositories.repo_inward_drafts import DraftRowRepository, InwardDraftRepository
-from app.repositories.repo_inwards import InwardRepository, InwardRollRepository
+from app.repositories.repo_inward_rolls import InwardRollRepository
+from app.repositories.repo_inwards import InwardRepository
 from app.services.service_draft_review import (
     DraftReview,
     DraftReviewDependencies,
     DraftReviewInf,
 )
+from app.services.service_inward_changes import (
+    InwardChangeService,
+    InwardChangeServiceDependencies,
+    InwardChangeServiceInf,
+)
 from app.services.service_inward_drafts import (
     InwardDraftService,
     InwardDraftServiceDependencies,
     InwardDraftServiceInf,
+)
+from app.services.service_inward_files import (
+    InwardFileService,
+    InwardFileServiceDependencies,
+    InwardFileServiceInf,
 )
 from app.services.service_inward_reading import DeliveryReader
 from app.services.service_inward_upload import (
@@ -135,7 +146,7 @@ def getInwardUploadService(
     )
 
 
-def getInwardService(session: DbSession, settings: AppSettings) -> InwardServiceInf:
+def buildInwardService(session: AsyncSession, settings: Settings) -> InwardServiceInf:
     return InwardService(
         InwardServiceDependencies(
             session=session,
@@ -147,5 +158,30 @@ def getInwardService(session: DbSession, settings: AppSettings) -> InwardService
             audit=getAuditService(session),
             limits=ImportLimits(maxUploadMb=settings.maxUploadMb, maxRows=settings.importMaxRows),
             timezone=settings.timezone,
+        )
+    )
+
+
+def getInwardService(session: DbSession, settings: AppSettings) -> InwardServiceInf:
+    return buildInwardService(session, settings)
+
+
+def getInwardChangeService(session: DbSession, settings: AppSettings) -> InwardChangeServiceInf:
+    return InwardChangeService(
+        InwardChangeServiceDependencies(
+            session=session,
+            inwards=InwardRepository(session),
+            rolls=InwardRollRepository(session),
+            review=buildDraftReview(session, settings),
+            reads=buildInwardService(session, settings),
+            audit=getAuditService(session),
+        )
+    )
+
+
+def getInwardFileService(session: DbSession, kit: KitDep) -> InwardFileServiceInf:
+    return InwardFileService(
+        InwardFileServiceDependencies(
+            session=session, inwards=InwardRepository(session), uploads=buildUploadService(kit)
         )
     )

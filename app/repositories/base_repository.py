@@ -10,6 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.pagination import PageParams, PageResult
 from app.models.base import Base
 
+# A select of any columns, as the query-building helpers return them.
+type AnySelect = Select[*tuple[Any, ...]]
+
 
 # A subclass names its model: class RollRepository(BaseRepository[Roll]): model = Roll
 class BaseRepository[ModelT: Base]:

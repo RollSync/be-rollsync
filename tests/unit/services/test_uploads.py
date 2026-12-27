@@ -9,14 +9,21 @@ import pytest
 
 from app.constants.const_files import FileType
 from app.constants.const_rolls import RollNumberMode
-from app.core.errors.domain import ValidationError
+from app.core.errors.domain import ResourceNotFound, ValidationError
 from app.core.errors.http import FileTooLarge, ServiceUnavailable
 from app.core.logs import getLogger
 from app.pkg.excel.table_scanner import MissingColumns, TooManyRows
 from app.pkg.files.file_inspector import FileInspector, InspectorLimits
-from app.pkg.files.file_store import FileStore, FileStoreError
+from app.pkg.files.file_store import (
+    BlockingStoredFile,
+    FileNotStored,
+    FileStore,
+    FileStoreError,
+    StoredFile,
+)
 from app.services.service_inward_reading import DeliveryFile, DeliveryReader, ReadRow
 from app.services.service_uploads import (
+    StoredDownload,
     UploadedFile,
     UploadKind,
     UploadService,
@@ -43,6 +50,13 @@ class FakeStore(FileStore):
         if self.failing:
             raise FileStoreError("down")
         self.files.pop(key, None)
+
+    async def open(self, key: str) -> StoredFile:
+        if self.failing:
+            raise FileStoreError("down")
+        if key not in self.files:
+            raise FileNotStored(key)
+        return BlockingStoredFile(io.BytesIO(self.files[key]), 2)
 
 
 def uploadService(store: FileStore, maxBytes: int = 1000) -> UploadService:
@@ -130,6 +144,25 @@ async def testRemovingReportsAFailureInsteadOfRaising() -> None:
     assert await uploadService(store).remove("k.csv") is True
     assert store.files == {}
     assert await uploadService(FakeStore(failing=True)).remove("k.csv") is False
+
+
+async def testOpeningStreamsTheFileTypedByItsKey() -> None:
+    store = FakeStore()
+    store.files["inwards/a1.xlsx"] = b"abcde"
+    stream = await uploadService(store).open(StoredDownload("inwards/a1.xlsx", "slip.xlsx"))
+    assert [chunk async for chunk in stream.chunks] == [b"ab", b"cd", b"e"]
+    assert stream.fileName == "slip.xlsx"
+    assert stream.mediaType.endswith("spreadsheetml.sheet")
+    store.files["inwards/b2.CSV"] = b"x"
+    csv = await uploadService(store).open(StoredDownload("inwards/b2.CSV", "b.csv"))
+    assert csv.mediaType == "text/csv"
+
+
+async def testOpeningAMissingOrUnreachableFileIsRefused() -> None:
+    with pytest.raises(ResourceNotFound, match="no longer in storage"):
+        await uploadService(FakeStore()).open(StoredDownload("gone.csv", "gone.csv"))
+    with pytest.raises(ServiceUnavailable):
+        await uploadService(FakeStore(failing=True)).open(StoredDownload("k.csv", "k.csv"))
 
 
 def readDelivery(

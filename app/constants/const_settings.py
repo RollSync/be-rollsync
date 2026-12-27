@@ -20,6 +20,8 @@ SETTING_ROLL_NUMBER_PREFIX = "roll_number_prefix"
 SETTING_WEIGH_ON_RECEIPT = "weigh_on_receipt"
 SETTING_RECEIPT_WEIGHT_WARN_PCT = "receipt_weight_warn_pct"
 SETTING_WEIGHT_CHECK_TOLERANCE_PCT = "weight_check_tolerance_pct"
+# The reasons an admin picks from when writing a roll off.
+SETTING_WRITE_OFF_REASONS = "write_off_reasons"
 
 # Value types a setting can have.
 SETTING_INT = "int"
@@ -29,6 +31,8 @@ SETTING_TEXT = "text"
 SETTING_TIME = "time"
 SETTING_TIME_WINDOW = "timeWindow"
 SETTING_CHOICE = "choice"
+# A list of short texts, each unique (ignoring case); maxLength is per item.
+SETTING_LIST = "list"
 
 # "HH:MM" in 24-hour time, and "HH:MM-HH:MM" for a window that may cross midnight.
 TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
@@ -46,6 +50,7 @@ class SettingRule:
     maxLength: int | None = None
     pattern: str | None = None
     choices: tuple[str, ...] = field(default_factory=tuple)
+    maxItems: int | None = None
 
 
 PERCENT = SettingRule(SETTING_NUMBER, minimum=0, maximum=100)
@@ -77,5 +82,6 @@ SETTING_RULES = MappingProxyType(
         SETTING_ROLL_NUMBER_PREFIX: SettingRule(SETTING_TEXT, maxLength=5, pattern=r"^[A-Z]{1,5}$"),
         SETTING_WEIGH_ON_RECEIPT: SettingRule(SETTING_BOOL),
         SETTING_RECEIPT_WEIGHT_WARN_PCT: PERCENT,
+        SETTING_WRITE_OFF_REASONS: SettingRule(SETTING_LIST, maxLength=40, maxItems=20),
     }
 )

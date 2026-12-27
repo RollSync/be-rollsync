@@ -1,0 +1,117 @@
+# What may happen to a roll. RollStateMachine is the only code that changes a
+# roll's status: it checks the move against ROLL_TRANSITIONS and returns the
+# roll_movements row recording it. RollEditPolicy decides which fields a caller
+# may edit in the roll's status, and whether they must say why. Roll details
+# show the same answers (actions), so the screen never guesses the rules.
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+from app.constants.const_inward import INWARD_FIELD_RULES, ROLL_NO_FIELD, InwardFieldRule
+from app.constants.const_roll_edits import (
+    CLOSED_STATUSES,
+    FIELD_LOCKED_ON_HOLD,
+    MILL_ROLL_NO_FIELD,
+    MILL_ROLL_NO_LABEL,
+    NO_MILL_NUMBER,
+    OWN_NUMBER_FIXED,
+    ROLL_EDIT_FIELDS,
+    SPEC_LOCKED_FIELDS,
+    SPEC_LOCKED_STATUSES,
+)
+from app.constants.const_rolls import ROLL_TRANSITIONS, MovementType, RollNumberMode, RollStatus
+from app.core.auth import AuthContext
+from app.core.errors.domain import ValidationError
+from app.core.permissions import Permission
+from app.models.model_inwards import Roll, RollMovement
+
+
+# A status move of one roll: its type, who made it and why.
+@dataclass(frozen=True)
+class RollMove:
+    type: MovementType
+    userId: int | None
+    reason: str | None
+
+
+# The fields a caller may change in a roll now, whether a reason is needed,
+# and why each other field can't be changed (field -> message).
+@dataclass(frozen=True)
+class EditRules:
+    fields: tuple[str, ...]
+    reasonRequired: bool
+    locked: Mapping[str, str]
+
+
+class RollStateMachine:
+    def allows(self, moveType: MovementType, status: str) -> bool:
+        return RollStatus(status) in ROLL_TRANSITIONS[moveType].fromStatuses
+
+    # Move the roll to the status the move lands on and return its movement
+    # row (not yet saved). Raises ValidationError when the roll's status
+    # doesn't allow the move.
+    def move(self, roll: Roll, move: RollMove) -> RollMovement:
+        transition = ROLL_TRANSITIONS[move.type]
+        if not self.allows(move.type, roll.status):
+            raise ValidationError(transition.refusal, data={"status": roll.status})
+        movement = RollMovement(
+            rollId=roll.id,
+            type=move.type.value,
+            fromStatus=roll.status,
+            toStatus=transition.toStatus.value,
+            userId=move.userId,
+            reason=move.reason,
+        )
+        roll.status = transition.toStatus.value
+        return movement
+
+
+class RollEditPolicy:
+    def __init__(self, machine: RollStateMachine) -> None:
+        self.machine = machine
+
+    # What the caller may edit in this roll, or None when they may edit nothing:
+    # rolls in stock need EDIT_ROLLS, dispatched or written-off ones
+    # EDIT_CLOSED_ROLLS and a reason. A roll's own number is edited as its roll
+    # no. (mill-numbered) or its mill no. (RollSync-numbered); a roll on hold
+    # keeps its spec and number.
+    def editRules(self, roll: Roll, context: AuthContext) -> EditRules | None:
+        closed = roll.status in CLOSED_STATUSES
+        if not context.can(Permission.EDIT_CLOSED_ROLLS if closed else Permission.EDIT_ROLLS):
+            return None
+        locked = dict([self.unusedNumberField(roll)])
+        if roll.status in SPEC_LOCKED_STATUSES:
+            for field in SPEC_LOCKED_FIELDS:
+                locked.setdefault(field, FIELD_LOCKED_ON_HOLD)
+        fields = tuple(field for field in ROLL_EDIT_FIELDS if field not in locked)
+        return EditRules(fields=fields, reasonRequired=closed, locked=MappingProxyType(locked))
+
+    # The moves the caller may make on this roll now.
+    def allowedMoves(self, roll: Roll, context: AuthContext) -> frozenset[MovementType]:
+        return frozenset(
+            moveType
+            for moveType, permission in MOVE_PERMISSIONS.items()
+            if context.can(permission) and self.machine.allows(moveType, roll.status)
+        )
+
+    # The number field this roll doesn't use, and why.
+    def unusedNumberField(self, roll: Roll) -> tuple[str, str]:
+        if roll.rollNoSource == RollNumberMode.OWN:
+            return ROLL_NO_FIELD, OWN_NUMBER_FIXED
+        return MILL_ROLL_NO_FIELD, NO_MILL_NUMBER
+
+
+# Who may make each move by hand (restoring undoes a write-off, so it needs the same).
+MOVE_PERMISSIONS = MappingProxyType(
+    {MovementType.WRITE_OFF: Permission.WRITE_OFF, MovementType.RESTORE: Permission.WRITE_OFF}
+)
+
+
+# The column rule a field is read by: a mill no. is read as a roll number.
+def ruleOf(key: str) -> InwardFieldRule:
+    return INWARD_FIELD_RULES[ROLL_NO_FIELD if key == MILL_ROLL_NO_FIELD else key]
+
+
+def labelOf(key: str) -> str:
+    return MILL_ROLL_NO_LABEL if key == MILL_ROLL_NO_FIELD else INWARD_FIELD_RULES[key].label

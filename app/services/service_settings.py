@@ -15,13 +15,14 @@ from app.constants.const_settings import (
     SETTING_BOOL,
     SETTING_CHOICE,
     SETTING_INT,
+    SETTING_LIST,
     SETTING_NUMBER,
     SETTING_RULES,
     SettingRule,
 )
 from app.core.auth import Actor
 from app.core.database import transaction
-from app.core.errors.domain import InternalError, ValidationError
+from app.core.errors.domain import FieldProblem, InternalError, ValidationError
 from app.pkg.utils.time import nowUtc
 from app.repositories.repo_settings import SettingRow, SettingsRepositoryInf, SettingWrite
 from app.schemas.schema_common import PersonOut
@@ -51,6 +52,9 @@ class SettingsServiceInf(ABC):
 
     @abstractmethod
     async def getBool(self, key: str) -> bool: ...
+
+    @abstractmethod
+    async def getTextList(self, key: str) -> list[str]: ...
 
     @abstractmethod
     async def listSettings(self) -> SettingsOut: ...
@@ -95,6 +99,14 @@ class SettingsService(SettingsServiceInf):
             raise InternalError(f"Setting {key} is missing or not true/false")
         return value
 
+    # The setting as a list of texts. Raises InternalError when the row is
+    # missing or isn't one.
+    async def getTextList(self, key: str) -> list[str]:
+        value = await self.settings.getValue(key)
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise InternalError(f"Setting {key} is missing or not a list of texts")
+        return value
+
     async def listSettings(self) -> SettingsOut:
         async with transaction(self.session):
             rows = await self.settings.listRows()
@@ -104,13 +116,14 @@ class SettingsService(SettingsServiceInf):
     # values that differ are written. Raises ValidationError (every bad key
     # listed in data.errors) and saves nothing when any value breaks its rule.
     async def updateSettings(self, actor: Actor, values: dict[str, Any]) -> SettingsOut:
-        errors = [
-            {"field": key, "reason": reason}
+        problems = [
+            FieldProblem(key, reason)
             for key, value in values.items()
             if (reason := problemWith(key, value)) is not None
         ]
-        if errors:
-            raise ValidationError(errors[0]["reason"], data={"errors": errors})
+        if problems:
+            raise ValidationError.ofFields(problems)
+        values = {key: cleanValue(key, value) for key, value in values.items()}
         async with transaction(self.session):
             current = await self.settings.lockValues(sorted(values))
             changes = changedFields(current, values)
@@ -140,11 +153,20 @@ def problemWith(key: str, value: Any) -> str | None:
         return None if isinstance(value, bool) else "Must be true or false"
     if rule.kind in (SETTING_INT, SETTING_NUMBER):
         return numberProblem(rule, value)
+    if rule.kind == SETTING_LIST:
+        return listProblem(rule, value)
     if not isinstance(value, str):
         return "Must be text"
     if rule.kind == SETTING_CHOICE:
         return None if value in rule.choices else f"Must be one of: {', '.join(rule.choices)}"
     return textProblem(rule, value)
+
+
+# The value as saved: list items lose their outer spaces. Call on a valid value.
+def cleanValue(key: str, value: Any) -> Any:
+    if SETTING_RULES[key].kind == SETTING_LIST:
+        return [item.strip() for item in value]
+    return value
 
 
 def numberProblem(rule: SettingRule, value: Any) -> str | None:
@@ -156,6 +178,24 @@ def numberProblem(rule: SettingRule, value: Any) -> str | None:
         return f"Must be at least {rule.minimum:g}"
     if rule.maximum is not None and value > rule.maximum:
         return f"Must be at most {rule.maximum:g}"
+    return None
+
+
+# A list of 1..maxItems texts, each a valid text by the rule and none repeated
+# (ignoring case and outer spaces).
+def listProblem(rule: SettingRule, value: Any) -> str | None:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        return "Must be a list of texts"
+    if not value:
+        return "Add at least one"
+    if rule.maxItems is not None and len(value) > rule.maxItems:
+        return f"Must have at most {rule.maxItems}"
+    if any(not item.strip() for item in value):
+        return "Items can't be empty"
+    if rule.maxLength is not None and any(len(item.strip()) > rule.maxLength for item in value):
+        return f"Each item must be at most {rule.maxLength} characters"
+    if len({item.strip().casefold() for item in value}) < len(value):
+        return "Each item must be different"
     return None
 
 
@@ -203,6 +243,7 @@ def settingOut(row: SettingRow) -> SettingOut:
         minimum=rule.minimum,
         maximum=rule.maximum,
         maxLength=rule.maxLength,
+        maxItems=rule.maxItems,
         choices=list(rule.choices),
         updatedAt=setting.updatedAt,
         updatedBy=updatedBy,

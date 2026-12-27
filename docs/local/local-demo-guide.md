@@ -32,9 +32,12 @@ while screen recording.
 | Audit log (17) | Who did what and when, newest first: filter by date, user or system, area and text; open a row to see before → after and the IP |
 | Settings (18) | Holds & dispatch, Receiving, Offers, Email and Security settings; every value checked; saving asks for a fresh 2FA code; "last changed by" |
 | Receive stock (05, 06) | Upload a supplier's delivery file (Excel or CSV) with the invoice details; review every row (problems block Confirm, weight warnings need accepting, values copied from "-" shown in grey); fix or delete rows in place; Confirm makes the inward and its rolls in one go. Unfinished deliveries can be resumed or discarded |
-| Inwards | Every received delivery: search by inward or invoice number, filter by supplier, open one to see its rolls |
+| Inwards | Every received delivery: search by inward or invoice number, filter by supplier, open one to see its rolls. Correct its supplier, invoice or dates; cancel it while none of its rolls has moved; download the original file. Receive stock offers a blank Excel template |
+| Inventory (03) | Every roll, with tabs and counts (In stock, Available, On hold, Dispatched, Written off): filter by film, micron, width, supplier, location, treatment and received dates; search by roll number; sort; page; **Export** the filtered list to Excel |
+| Roll details (04) | Spec, weights, the delivery it came in (with its original file), rolls of the same spec in stock, and its history. **Edit** within your role's rules; admins **Write off** and **Restore** with a reason |
+| Roll lookup (19) | Type or scan a roll number in the top bar (press "/" to jump there): the roll opens, by its own or the mill's number |
 | My email alerts (33) | Your account → Email alerts: choose which alerts you get (urgent ones are locked on), the daily summary, and "Send me a test email" |
-| App shell | Sidebar filtered by role (admin, staff, viewer), top bar, roll search box (search itself not built yet) |
+| App shell | Sidebar filtered by role (admin, staff, viewer), top bar with the roll lookup |
 
 ### Emails (to the local Mailpit inbox, sent by the worker)
 
@@ -49,9 +52,9 @@ screen to the admin.
 
 ### Not built yet
 
-The Overview numbers and the other stock screens (inventory, holds, packing, dispatch, offers,
-reports, labels, counts) show "Coming soon". In receiving, the roll list, cancelling an inward,
-downloading the original file and the Excel template come in the next step. Alerts other than the security and test
+The Overview numbers and the other stock screens (holds, packing, dispatch, offers, reports,
+labels, counts) show "Coming soon". Printing labels and holding rolls for a customer from
+Inventory come with those steps. Alerts other than the security and test
 emails (hold ending soon, low stock, the daily summary) can be chosen on My email alerts but are
 not sent yet: the stock features that raise them come next.
 
@@ -340,7 +343,8 @@ shown only once.
 
 ### Part 6: receiving stock from a delivery file
 
-Two sample files are in `be-rollsync/docs/local/samples/`:
+Sample files are in `be-rollsync/docs/local/samples/` (the third, `delivery-to-cancel.csv`, is
+for Part 7):
 
 - **`delivery-mill-a.csv`** is clean: 5 rolls, "-" meaning "same as above", and a Total line.
 - **`delivery-mill-b-with-mistakes.xlsx`** has a title line and four planted mistakes:
@@ -394,6 +398,58 @@ Two sample files are in `be-rollsync/docs/local/samples/`:
 
     Set both back afterwards. In the **Audit log**, each delivery is listed under the area
     **Inward**.
+
+### Part 7: inventory, roll details and corrections
+
+Do Part 6 first so there is stock (IN-000001 and IN-000002).
+
+27. **Inventory** (sidebar):
+    - The tabs show counts: **In stock** and **Available** match the rolls you received.
+    - Filter **Film = BOPP**. Every other filter only offers values that still match, and the
+      counts follow. Add **Width**, then **Clear filters**.
+    - Type part of a roll number in the search: `t90` finds T 9001… whatever the case or spacing.
+    - Sort by **Net wt**, then by **Roll no.**. Filters, sort and page stay in the address bar, so
+      a copied link opens the same view.
+    - **Export** downloads `rollsync-master-<today>.xlsx` with exactly the filtered rows, in the
+      same order, with every column.
+28. **Roll lookup:** press `/` anywhere, type `t 9001` and press Enter. The result shows; Enter
+    again opens the roll.
+    - With RollSync numbers (Part 26), the mill's number finds the roll too.
+    - A number that doesn't exist says "No roll has this number".
+    - A USB scanner works the same way: it types the number and presses Enter. A second scan while
+      a result is open looks up the new number.
+29. **Roll details** (click a roll number):
+    - Spec and weights, **Received in** with the inward link and **View original file**, **Same
+      spec in stock**, and **History** (received, by you).
+    - **Edit:** change the location to `B-04` and the micron to `20.25`. It is saved as **20.3**,
+      read the same way as a delivery file. History shows "Edited roll …: Micron, Location" with
+      old → new.
+    - Edit again in a second tab without reloading the first, then save the first: "This roll was
+      changed by someone else", with **Reload**.
+    - Rename the roll to the number of another roll you received: refused, naming the inward
+      that has it.
+30. **Write off and restore** (admin):
+    - **⋯ → Write off**, reason **Damaged**. The roll moves to the **Written off** tab and its
+      history shows the reason. Reason **Other** needs a note.
+    - **Restore** asks why, and the roll is back in **Available**.
+    - A written-off roll can only be edited by an admin, with a reason.
+    - **Settings → Stock → Write-off reasons** changes the list.
+31. **Correcting an inward:** open **IN-000002** from Inwards.
+    - **Edit details:** fix the invoice number. A future date or an inactive supplier is refused.
+      Switching to a supplier whose rolls already use these numbers is refused too.
+    - **Download original file** gives back the uploaded file.
+32. **Cancelling an inward:** receive `delivery-to-cancel.csv` (3 rolls, numbers not used yet)
+    for **Mill A**, invoice `MA-1002`.
+    - On the new inward, **Cancel inward** asks for a reason, then removes its rolls. The page
+      shows who cancelled it, when and why. Receiving the same file again now works: its
+      numbers are free again.
+    - On IN-000002, after writing off one of its rolls (step 30), **Cancel inward** is off: "1 roll
+      has moved since it arrived, so this inward can't be cancelled".
+33. **Download template** on Receive stock gives a blank Excel file with every column the upload
+    reads. Fill a row, upload it, and it reads cleanly.
+34. **Roles:** a staff user can edit rolls in stock but can't write off, restore or cancel. On a
+    roll on hold the spec is locked, and a written-off roll can't be edited. Demo Staff (a viewer)
+    sees Inventory and roll details, but no Edit button.
 
 ---
 

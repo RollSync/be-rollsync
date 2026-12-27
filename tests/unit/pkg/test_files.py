@@ -8,10 +8,11 @@ from typing import Any
 
 import boto3
 import pytest
+from botocore.response import StreamingBody
 from botocore.stub import ANY, Stubber
 
 from app.pkg.files.file_inspector import FileInspector, FileTooBig, InspectorLimits
-from app.pkg.files.file_store import FileStoreError
+from app.pkg.files.file_store import FileNotStored, FileStoreError, StoredFile
 from app.pkg.files.local_file_store import LocalFileStore
 from app.pkg.files.s3_file_store import S3FileStore, S3Options
 from app.pkg.utils.numbers import plainDecimal
@@ -100,6 +101,43 @@ async def testS3FailuresBecomeFileStoreErrors() -> None:
         stub.add_client_error("delete_object", "AccessDenied")
         with pytest.raises(FileStoreError, match="AccessDenied"):
             await s3Store(client, "").delete("a.csv")
+
+
+async def readAll(stored: StoredFile) -> list[bytes]:
+    return [chunk async for chunk in stored.chunks()]
+
+
+async def testLocalStoreOpensAFileInChunks(tmp_path: Path) -> None:
+    store = LocalFileStore(tmp_path, chunkBytes=4)
+    await store.put("in/a.csv", io.BytesIO(b"0123456789"))
+    assert await readAll(await store.open("in/a.csv")) == [b"0123", b"4567", b"89"]
+    with pytest.raises(FileNotStored):
+        await store.open("in/gone.csv")
+    with pytest.raises(FileStoreError, match="Unsafe"):
+        await store.open("../a.csv")
+
+
+async def testS3StoreOpensAnObjectUnderThePrefix() -> None:
+    client = s3Client()
+    with Stubber(client) as stub:
+        body = StreamingBody(io.BytesIO(b"hello"), 5)
+        stub.add_response(
+            "get_object", {"Body": body}, {"Bucket": "rolls", "Key": "rollsync/inwards/a.csv"}
+        )
+        stored = await s3Store(client, "rollsync").open("inwards/a.csv")
+        assert b"".join(await readAll(stored)) == b"hello"
+
+
+@pytest.mark.parametrize(
+    ("code", "error"),
+    [("NoSuchKey", FileNotStored), ("404", FileNotStored), ("AccessDenied", FileStoreError)],
+)
+async def testS3OpenFailures(code: str, error: type[Exception]) -> None:
+    client = s3Client()
+    with Stubber(client) as stub:
+        stub.add_client_error("get_object", code)
+        with pytest.raises(error):
+            await s3Store(client, "").open("a.csv")
 
 
 def testInspectorMeasuresHashesAndRewinds() -> None:

@@ -1,10 +1,31 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
+
 from app.core.errors.base import AppException
+
+
+# One field's problem, as clients read it in data.errors.
+@dataclass(frozen=True)
+class FieldProblem:
+    field: str
+    reason: str
 
 
 class ValidationError(AppException):
     code = "VALIDATION_ERROR"
     httpStatus = 400
     defaultMessage = "Some fields are not valid"
+
+    # A refusal naming every bad field (at least one); the message is the
+    # first one's reason.
+    @classmethod
+    def ofFields(cls, problems: Sequence[FieldProblem]) -> "ValidationError":
+        errors = [{"field": problem.field, "reason": problem.reason} for problem in problems]
+        return cls(problems[0].reason, data={"errors": errors})
+
+    @classmethod
+    def ofField(cls, field: str, reason: str) -> "ValidationError":
+        return cls.ofFields([FieldProblem(field, reason)])
 
 
 class ResourceNotFound(AppException):
