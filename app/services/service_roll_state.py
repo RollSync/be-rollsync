@@ -18,6 +18,7 @@ from app.constants.const_roll_edits import (
     OWN_NUMBER_FIXED,
     ROLL_EDIT_FIELDS,
     SPEC_LOCKED_FIELDS,
+    SPEC_LOCKED_NOTE,
     SPEC_LOCKED_STATUSES,
 )
 from app.constants.const_rolls import ROLL_TRANSITIONS, MovementType, RollNumberMode, RollStatus
@@ -27,21 +28,25 @@ from app.core.permissions import Permission
 from app.models.model_inwards import Roll, RollMovement
 
 
-# A status move of one roll: its type, who made it and why.
+# A status move of one roll: its type, who made it (None = the system), why,
+# and the hold it is about (hold, release, expire).
 @dataclass(frozen=True)
 class RollMove:
     type: MovementType
     userId: int | None
     reason: str | None
+    holdId: int | None = None
 
 
 # The fields a caller may change in a roll now, whether a reason is needed,
-# and why each other field can't be changed (field -> message).
+# why each other field can't be changed (field -> message), and the note the
+# form shows when a hold locks the spec.
 @dataclass(frozen=True)
 class EditRules:
     fields: tuple[str, ...]
     reasonRequired: bool
     locked: Mapping[str, str]
+    note: str | None = None
 
 
 class RollStateMachine:
@@ -62,6 +67,7 @@ class RollStateMachine:
             toStatus=transition.toStatus.value,
             userId=move.userId,
             reason=move.reason,
+            holdId=move.holdId,
         )
         roll.status = transition.toStatus.value
         return movement
@@ -81,11 +87,17 @@ class RollEditPolicy:
         if not context.can(Permission.EDIT_CLOSED_ROLLS if closed else Permission.EDIT_ROLLS):
             return None
         locked = dict([self.unusedNumberField(roll)])
-        if roll.status in SPEC_LOCKED_STATUSES:
+        specLocked = roll.status in SPEC_LOCKED_STATUSES
+        if specLocked:
             for field in SPEC_LOCKED_FIELDS:
                 locked.setdefault(field, FIELD_LOCKED_ON_HOLD)
         fields = tuple(field for field in ROLL_EDIT_FIELDS if field not in locked)
-        return EditRules(fields=fields, reasonRequired=closed, locked=MappingProxyType(locked))
+        return EditRules(
+            fields=fields,
+            reasonRequired=closed,
+            locked=MappingProxyType(locked),
+            note=SPEC_LOCKED_NOTE if specLocked else None,
+        )
 
     # The moves the caller may make on this roll now.
     def allowedMoves(self, roll: Roll, context: AuthContext) -> frozenset[MovementType]:
@@ -102,9 +114,15 @@ class RollEditPolicy:
         return MILL_ROLL_NO_FIELD, NO_MILL_NUMBER
 
 
-# Who may make each move by hand (restoring undoes a write-off, so it needs the same).
+# Who may make each move by hand (restoring undoes a write-off, so it needs
+# the same). Expiry is the system's alone.
 MOVE_PERMISSIONS = MappingProxyType(
-    {MovementType.WRITE_OFF: Permission.WRITE_OFF, MovementType.RESTORE: Permission.WRITE_OFF}
+    {
+        MovementType.HOLD: Permission.MANAGE_HOLDS,
+        MovementType.RELEASE: Permission.MANAGE_HOLDS,
+        MovementType.WRITE_OFF: Permission.WRITE_OFF,
+        MovementType.RESTORE: Permission.WRITE_OFF,
+    }
 )
 
 

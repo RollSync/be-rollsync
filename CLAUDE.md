@@ -260,12 +260,14 @@ Hard prohibitions. If a change needs one of these, the design is wrong — stop 
 - Never keep module-level mutable state or create dependencies inside methods.
 - Never use snake_case or a leading underscore for a function, method, variable, parameter or attribute.
 - Never change a roll's status outside `RollStateMachine` (`services/service_roll_state.py`), and never change stock from a scan: only Finalize, Approve or a desktop action does.
+- Lock in one order: a hold first, then its rolls with `RollRepository.lockMany` (id order). Hold changes move rolls only through `HoldRollMover` (`services/service_hold_moves.py`), which bumps each roll's version and writes the movement with its `hold_id`.
 
 ## 15. Background Jobs
 
 - A job is a `ScheduledJob(name, trigger, run)` built by a factory in `jobs/job_<area>.py`, listed in `buildJobs()` in `worker.py`, and run by `JobRunner.runLocked` under its own advisory lock. Its `run` builds its service (builders in `dependencies/`, never repositories directly) and calls one method with the session it is given.
-- Every job is safe to run twice and logs its outcome. Job names are camelCase (`expireHolds`, `outboxDispatch`, `snapshotStock`, `staleDrafts`).
+- Every job is safe to run twice and logs its outcome. Job names are camelCase (`holdExpiry`, `outboxDispatch`, `snapshotStock`, `staleDrafts`).
 - `staleDrafts` (every 15 minutes) removes unconfirmed delivery drafts older than `IMPORT_DRAFT_RETENTION_HOURS`, and drafts stuck reading (a crashed upload), with their stored files.
+- `holdExpiry` (every minute) ends holds past their expiry in batches (`FOR UPDATE SKIP LOCKED`): each roll gets an `expire` move by the system (`user_id` NULL), the hold closes as `expired`, the audit log records it and whoever made the hold is told. Hold changes first expire the due holds of the rolls they touch (`HoldExpiryService.expireHolds`), so a roll in an expired hold can be held again at once. `holdWarnings` (every 5 minutes) warns about holds ending within `alert_hold_expiring_hours`, once per hold and expiry (an open row in `alerts`, closed when the hold closes or its expiry changes).
 - Messages are never sent inside a request: the service calls `NotifyService.queue(recipient, Notice(...))` in its transaction (one outbox row per channel the user gets that kind on) and the `outboxDispatch` job sends it.
 - A new message = a kind in `notification_kinds` (migration), a `TEMPLATE_*` constant, and `app/templates/email/<template>.txt` + `.html` (add its sample values to `TEMPLATE_SAMPLES` in `tests/unit/services/test_notify_rules.py`). A new channel = one `ChannelSender` class registered in `buildChannelRegistry` and added to `LIVE_CHANNELS`; a new email provider = one `Mailer` adapter in `pkg/mail`.
 - Never hold a transaction open while calling a provider: claim in one short transaction, send, then record in another.

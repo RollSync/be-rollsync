@@ -5,31 +5,44 @@
 # Inventory filters are built once here (rollConditions) and used by all of them.
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Iterable, Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select, union
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute, aliased
+from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy.orm import aliased
 
-from app.constants.const_rolls import (
-    FILTER_NONE_VALUE,
-    ROLL_TAB_STATUSES,
-    RollSort,
-    SortOrder,
-)
+from app.models.model_holds import Hold, HoldItem
 from app.models.model_inwards import Inward, Roll, RollMovement
-from app.models.model_masters import Supplier
+from app.models.model_masters import Customer, Supplier
 from app.models.model_users import User
-from app.repositories.base_repository import AnySelect, BaseRepository, containsPattern
+from app.repositories.base_repository import AnySelect, BaseRepository
 from app.repositories.repo_inward_rolls import ReceivedLookup, receivedSelect
+from app.repositories.repo_roll_filters import (
+    FacetReader,
+    filteredRolls,
+    noneFor,
+    openItemOf,
+    orderOf,
+    rollConditions,
+    withChosen,
+)
 from app.schemas.schema_rolls import RollFilters, RollOrder, RollPageQuery
 
 
-# A roll with the delivery facts its list row shows.
+# The open hold a roll is in.
+@dataclass(frozen=True)
+class RollHoldRow:
+    holdId: int
+    holdNo: str
+    customerId: int
+    customerName: str
+    expiresAt: datetime | None
+
+
+# A roll with the delivery facts its list row shows, and its open hold.
 @dataclass(frozen=True)
 class RollRow:
     roll: Roll
@@ -37,9 +50,10 @@ class RollRow:
     receivedOn: date
     supplierId: int | None
     supplierName: str | None
+    hold: RollHoldRow | None
 
 
-# A roll with its delivery and the people named beside it.
+# A roll with its delivery, its open hold and the people named beside it.
 @dataclass(frozen=True)
 class RollDetailRow:
     roll: Roll
@@ -47,6 +61,7 @@ class RollDetailRow:
     supplierName: str | None
     receivedByName: str
     weighedByName: str | None
+    hold: RollHoldRow | None
 
 
 # The rolls of one status under the filters, and their mill weight together.
@@ -56,10 +71,13 @@ class StatusTotal:
     kg: Decimal
 
 
+# A status move, who made it, and the hold it was about (hold, release, expire).
 @dataclass(frozen=True)
 class MovementRow:
     movement: RollMovement
     userName: str | None
+    holdNo: str | None
+    customerName: str | None
 
 
 # The values each filter dropdown can offer.
@@ -70,6 +88,7 @@ class FilterOptions:
     microns: list[Decimal]
     widths: list[Decimal]
     suppliers: list[tuple[int, str]]
+    customers: list[tuple[int, str]]
     locations: list[str | None]
 
 
@@ -118,6 +137,9 @@ class RollRepositoryInf(ABC):
     async def addMovement(self, movement: RollMovement) -> None: ...
 
     @abstractmethod
+    async def addMovements(self, movements: Sequence[RollMovement]) -> None: ...
+
+    @abstractmethod
     async def statusTotals(self, filters: RollFilters) -> dict[str, StatusTotal]: ...
 
     @abstractmethod
@@ -128,6 +150,15 @@ class RollRepositoryInf(ABC):
 
     @abstractmethod
     async def byNumber(self, number: str, limit: int) -> list[RollRow]: ...
+
+    @abstractmethod
+    async def lockMany(self, rollIds: Sequence[int]) -> list[Roll]: ...
+
+    @abstractmethod
+    async def heldIn(self, holdId: int) -> list[RollRow]: ...
+
+    @abstractmethod
+    async def rowsOf(self, rollIds: Sequence[int]) -> list[RollRow]: ...
 
     @abstractmethod
     async def detail(self, rollId: int) -> RollDetailRow | None: ...
@@ -150,6 +181,11 @@ class RollRepository(BaseRepository[Roll], RollRepositoryInf):
 
     async def addMovement(self, movement: RollMovement) -> None:
         self.session.add(movement)
+        await self.session.flush()
+
+    # Many moves in one write.
+    async def addMovements(self, movements: Sequence[RollMovement]) -> None:
+        self.session.add_all(movements)
         await self.session.flush()
 
     # status -> rolls and their kg, under every filter but the tab.
@@ -190,6 +226,7 @@ class RollRepository(BaseRepository[Roll], RollRepositoryInf):
                 await facet.values(Roll.widthMm, replace(filters, widths=())), filters.widths
             ),
             suppliers=await facet.suppliers(replace(filters, supplierIds=()), filters.supplierIds),
+            customers=await facet.customers(replace(filters, customerIds=()), filters.customerIds),
             locations=withChosen(
                 await facet.values(Roll.locationCode, replace(filters, locations=())),
                 noneFor(filters.locations),
@@ -210,35 +247,60 @@ class RollRepository(BaseRepository[Roll], RollRepositoryInf):
         )
         return [rowOf(found) for found in await self.session.execute(statement)]
 
+    # The rolls with these ids, locked in id order (so two requests locking
+    # overlapping rolls wait instead of deadlocking); missing ids are left out.
+    async def lockMany(self, rollIds: Sequence[int]) -> list[Roll]:
+        statement = (
+            select(Roll)
+            .where(Roll.id.in_(rollIds))
+            .order_by(Roll.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return list(await self.session.scalars(statement))
+
+    # The rolls in this hold now, in roll-number order.
+    async def heldIn(self, holdId: int) -> list[RollRow]:
+        statement = rowSelect().where(HoldItem.holdId == holdId).order_by(Roll.rollNoKey, Roll.id)
+        return [rowOf(found) for found in await self.session.execute(statement)]
+
+    # The rolls with these ids (in no set order; missing ids are left out).
+    async def rowsOf(self, rollIds: Sequence[int]) -> list[RollRow]:
+        statement = rowSelect().where(Roll.id.in_(rollIds))
+        return [rowOf(found) for found in await self.session.execute(statement)]
+
     async def detail(self, rollId: int) -> RollDetailRow | None:
         receiver = aliased(User)
         weigher = aliased(User)
-        statement = (
+        statement = withHold(
             select(Roll, Inward, Supplier.name, receiver.fullName, weigher.fullName)
             .join(Inward, Inward.id == Roll.inwardId)
             .outerjoin(Supplier, Supplier.id == Inward.supplierId)
             .join(receiver, receiver.id == Inward.createdBy)
             .outerjoin(weigher, weigher.id == Roll.scaleWeighedBy)
-            .where(Roll.id == rollId)
-            .execution_options(populate_existing=True)
         )
+        statement = statement.where(Roll.id == rollId).execution_options(populate_existing=True)
         found = (await self.session.execute(statement)).first()
         if found is None:
             return None
-        roll, inward, supplierName, receivedByName, weighedByName = found
-        return RollDetailRow(roll, inward, supplierName, receivedByName, weighedByName)
+        roll, inward, supplierName, receivedByName, weighedByName = found[:5]
+        return RollDetailRow(
+            roll, inward, supplierName, receivedByName, weighedByName, holdOf(found[5:])
+        )
 
     # Newest first.
     async def movements(self, rollId: int, limit: int) -> list[MovementRow]:
         statement = (
-            select(RollMovement, User.fullName)
+            select(RollMovement, User.fullName, Hold.holdNo, Customer.name)
             .outerjoin(User, User.id == RollMovement.userId)
+            .outerjoin(Hold, Hold.id == RollMovement.holdId)
+            .outerjoin(Customer, Customer.id == Hold.customerId)
             .where(RollMovement.rollId == rollId)
             .order_by(RollMovement.at.desc(), RollMovement.id.desc())
             .limit(limit)
         )
         rows = await self.session.execute(statement)
-        return [MovementRow(movement, userName) for movement, userName in rows]
+        return [MovementRow(*row) for row in rows]
 
     # The number as the database compares roll numbers (roll_code_key).
     async def codeKey(self, number: str) -> str:
@@ -263,121 +325,8 @@ class RollRepository(BaseRepository[Roll], RollRepositoryInf):
             yield [ExportRow(**row) for row in batch]
 
 
-# Reads the distinct values of one column among the filtered rolls.
-class FacetReader:
-    def __init__(self, session: AsyncSession, limit: int) -> None:
-        self.session = session
-        self.limit = limit
-
-    async def values[T](self, column: InstrumentedAttribute[T], filters: RollFilters) -> list[T]:
-        statement = filteredRolls(select(column).distinct(), filters, withTab=True)
-        rows = await self.session.scalars(statement.order_by(column).limit(self.limit))
-        return list(rows)
-
-    # The suppliers of matching rolls, plus the chosen ones (by name, then id).
-    async def suppliers(
-        self, filters: RollFilters, chosen: tuple[int, ...]
-    ) -> list[tuple[int, str]]:
-        matching = (
-            select(Supplier.id, Supplier.name)
-            .select_from(Roll)
-            .join(Inward, Inward.id == Roll.inwardId)
-            .join(Supplier, Supplier.id == Inward.supplierId)
-            .where(*rollConditions(filters, withTab=True))
-        )
-        statement = union(
-            matching, select(Supplier.id, Supplier.name).where(Supplier.id.in_(chosen))
-        )
-        ordered = select(statement.subquery()).order_by("name", "id").limit(self.limit)
-        return [(supplierId, name) for supplierId, name in await self.session.execute(ordered)]
-
-
-# The facet's values with the chosen ones added, in order (no value last).
-def withChosen[T](values: list[T], chosen: Iterable[T]) -> list[T]:
-    merged = list(dict.fromkeys([*values, *chosen]))
-    return sorted(merged, key=lambda value: (value is None, value))
-
-
-# Chosen texts with FILTER_NONE_VALUE read as no value.
-def noneFor(texts: tuple[str, ...]) -> list[str | None]:
-    return [None if text == FILTER_NONE_VALUE else text for text in texts]
-
-
-# The statement over rolls matching the filters; inwards are joined only when
-# a filter needs them (supplier, received dates), so counts stay on rolls alone.
-def filteredRolls(statement: AnySelect, filters: RollFilters, withTab: bool) -> AnySelect:
-    statement = statement.select_from(Roll)
-    if needsInward(filters):
-        statement = statement.join(Inward, Inward.id == Roll.inwardId)
-    return statement.where(*rollConditions(filters, withTab=withTab))
-
-
-def needsInward(filters: RollFilters) -> bool:
-    return (
-        bool(filters.supplierIds)
-        or filters.receivedFrom is not None
-        or filters.receivedTo is not None
-    )
-
-
-# The conditions of the filters; withTab adds the tab's statuses. Search
-# matches anywhere in the roll number, ignoring case and spaces.
-def rollConditions(filters: RollFilters, withTab: bool) -> list[ColumnElement[bool]]:
-    conditions: list[ColumnElement[bool]] = []
-    if withTab:
-        conditions.append(Roll.status.in_(sorted(ROLL_TAB_STATUSES[filters.tab])))
-    if filters.search:
-        conditions.append(Roll.rollNoKey.like(func.roll_code_key(containsPattern(filters.search))))
-    pairs: list[tuple[Any, tuple[Any, ...]]] = [
-        (Roll.film, filters.films),
-        (Roll.micron, filters.microns),
-        (Roll.widthMm, filters.widths),
-        (Inward.supplierId, filters.supplierIds),
-    ]
-    conditions.extend(column.in_(values) for column, values in pairs if values)
-    for column, texts in (
-        (Roll.treatment, filters.treatments),
-        (Roll.locationCode, filters.locations),
-    ):
-        if texts:
-            conditions.append(anyOrNone(column, texts))
-    if filters.receivedFrom is not None:
-        conditions.append(Inward.receivedOn >= filters.receivedFrom)
-    if filters.receivedTo is not None:
-        conditions.append(Inward.receivedOn <= filters.receivedTo)
-    return conditions
-
-
-# The column is one of the texts, or empty when FILTER_NONE_VALUE is among them.
-def anyOrNone(
-    column: InstrumentedAttribute[str | None], texts: tuple[str, ...]
-) -> ColumnElement[bool]:
-    named = [text for text in texts if text != FILTER_NONE_VALUE]
-    parts: list[ColumnElement[bool]] = [column.in_(named)] if named else []
-    if FILTER_NONE_VALUE in texts:
-        parts.append(column.is_(None))
-    return or_(*parts)
-
-
-SORT_COLUMNS: dict[RollSort, Any] = {
-    RollSort.RECEIVED_ON: Inward.receivedOn,
-    RollSort.ROLL_NO: Roll.rollNoKey,
-    RollSort.MILL_WEIGHT: Roll.millWeightKg,
-    RollSort.MICRON: Roll.micron,
-    RollSort.WIDTH: Roll.widthMm,
-}
-
-
-# The sort column, then the roll id the same way, so equal values keep a fixed order.
-def orderOf(order: RollOrder) -> list[Any]:
-    columns = [SORT_COLUMNS[order.sort], Roll.id]
-    if order.order == SortOrder.DESC:
-        return [column.desc() for column in columns]
-    return [column.asc() for column in columns]
-
-
 def rowSelect() -> AnySelect:
-    return (
+    return withHold(
         select(Roll, Inward.inwardNo, Inward.receivedOn, Inward.supplierId, Supplier.name)
         .join(Inward, Inward.id == Roll.inwardId)
         .outerjoin(Supplier, Supplier.id == Inward.supplierId)
@@ -385,8 +334,25 @@ def rowSelect() -> AnySelect:
 
 
 def rowOf(found: Any) -> RollRow:
-    roll, inwardNo, receivedOn, supplierId, supplierName = found
-    return RollRow(roll, inwardNo, receivedOn, supplierId, supplierName)
+    roll, inwardNo, receivedOn, supplierId, supplierName = found[:5]
+    return RollRow(roll, inwardNo, receivedOn, supplierId, supplierName, holdOf(found[5:]))
+
+
+# Adds the roll's open hold (its five columns last; all None when not held).
+def withHold(statement: AnySelect) -> AnySelect:
+    return (
+        statement.add_columns(Hold.id, Hold.holdNo, Hold.customerId, Customer.name, Hold.expiresAt)
+        .outerjoin(HoldItem, openItemOf(Roll.id))
+        .outerjoin(Hold, Hold.id == HoldItem.holdId)
+        .outerjoin(Customer, Customer.id == Hold.customerId)
+    )
+
+
+def holdOf(columns: Any) -> RollHoldRow | None:
+    holdId, holdNo, customerId, customerName, expiresAt = columns
+    if holdId is None:
+        return None
+    return RollHoldRow(holdId, holdNo, customerId, customerName, expiresAt)
 
 
 # The master export's columns, named as ExportRow's fields.

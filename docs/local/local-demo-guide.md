@@ -36,6 +36,10 @@ while screen recording.
 | Inventory (03) | Every roll, with tabs and counts (In stock, Available, On hold, Dispatched, Written off): filter by film, micron, width, supplier, location, treatment and received dates; search by roll number; sort; page; **Export** the filtered list to Excel |
 | Roll details (04) | Spec, weights, the delivery it came in (with its original file), rolls of the same spec in stock, and its history. **Edit** within your role's rules; admins **Write off** and **Restore** with a reason |
 | Roll lookup (19) | Type or scan a roll number in the top bar (press "/" to jump there): the roll opens, by its own or the mill's number |
+| Holds (08) | Rolls kept for a customer: tabs Active, Ending today and Closed with counts; search, filter by customer, creator and target dispatch date; rolls and kg on hold. Open a hold to add rolls, release some or all with a reason, edit the target date and notes; admins change when it ends (or remove the end) |
+| New hold (09) | Tick rolls on Inventory (or use a roll's page or the phone lookup) → **Hold for customer**: customer, until when (default from Settings), target dispatch date, notes. A roll already held is named, with its hold and customer |
+| Labels (14) | Thermal labels, one per page: roll number, spec, weight, received date, QR and barcode. From an inward ("Print labels for these N rolls"), an Inventory selection or a roll. Size and copies, a live preview, Download PDF and Print. Sizes and title come from Settings |
+| Phone roll lookup (20) | User menu → **Phone roll lookup**: the phone camera reads a label's barcode or QR (or type the number) and shows the roll; open it or hold it for a customer |
 | My email alerts (33) | Your account → Email alerts: choose which alerts you get (urgent ones are locked on), the daily summary, and "Send me a test email" |
 | App shell | Sidebar filtered by role (admin, staff, viewer), top bar with the roll lookup |
 
@@ -46,17 +50,20 @@ while screen recording.
 | New sign-in to your RollSync account | A user signs in from a browser or network they haven't used in the last 90 days, and they've signed in before |
 | Two-factor sign-in was reset | An admin resets a user's 2FA |
 | Test email from RollSync | You press "Send me a test email" on My email alerts (one a minute; sent even in quiet hours) |
+| A hold ends soon | A hold comes within **Alert: hold expiring (hours)** of its end (default 6). Once per hold, and again only if its end is moved. To whoever made the hold, or the admins if that person is inactive |
+| A hold expired | The worker ended a hold and its rolls went back to stock |
+
+The two hold emails are not urgent, so they wait for the end of **quiet hours** (default 21:00–07:00).
 
 There's no welcome email and no password-reset email: the temporary password is shown once on
 screen to the admin.
 
 ### Not built yet
 
-The Overview numbers and the other stock screens (holds, packing, dispatch, offers, reports,
-labels, counts) show "Coming soon". Printing labels and holding rolls for a customer from
-Inventory come with those steps. Alerts other than the security and test
-emails (hold ending soon, low stock, the daily summary) can be chosen on My email alerts but are
-not sent yet: the stock features that raise them come next.
+The Overview numbers and the other stock screens (packing, dispatch, offers, reports, counts) show
+"Coming soon", and so do Load and Count on the phone's bottom bar. Low-stock alerts and the daily
+summary can be chosen on My email alerts but are not sent yet: the features that raise them come
+next.
 
 ---
 
@@ -450,6 +457,65 @@ Do Part 6 first so there is stock (IN-000001 and IN-000002).
 34. **Roles:** a staff user can edit rolls in stock but can't write off, restore or cancel. On a
     roll on hold the spec is locked, and a written-off roll can't be edited. Demo Staff (a viewer)
     sees Inventory and roll details, but no Edit button.
+
+### Part 8: holds and labels
+
+Do Part 6 first so there is stock. Keep the worker (Terminal 3) running: it ends holds and sends
+their emails.
+
+35. **Customers:** in Master data add **Prime Flexipack** (Pune) and **Apex Packaging**, and
+    deactivate a third one.
+36. **Hold rolls for a customer** (as a staff user):
+    - **Inventory → Available**, tick 3 rolls. The bar shows "3 selected · … kg" and stays in view
+      while you scroll.
+    - **Hold for customer**, choose Prime Flexipack. "Until" starts 2 days ahead (Settings → Holds &
+      dispatch → Default hold length); later than that is refused for staff. Add a target dispatch
+      date and a note.
+    - The toast offers **Open H-000001**. The rolls show "On hold · Prime Flexipack · till …" in
+      Inventory, they're in the **On hold** tab, and **Customer = Prime Flexipack** finds them.
+    - A roll's page shows the hold card, and its history shows "Held for Prime Flexipack".
+    - The deactivated customer can't be chosen.
+37. **A roll can only be in one hold:** tick one of those rolls and an available one, and hold them
+    for Apex Packaging. The held roll is named ("On hold for Prime Flexipack (H-000001)");
+    **Remove these and hold the rest** holds the other one.
+38. **Holds** (sidebar, with its count):
+    - Tabs Active, Ending today and Closed; the footer shows the rolls and kg on hold.
+    - Search by hold number or customer; filter by customer, creator and target date.
+    - Open **H-000001**: **Add rolls**, release one with a reason (it's listed under Released rolls),
+      **Edit** the target date and notes.
+39. **Only admins change when a hold ends:**
+    - As admin, **Change expiry** to 10 days ahead, then **No expiry**: the hold shows "No expiry"
+      and who set it.
+    - As staff, Change expiry isn't offered, and the API refuses it.
+    - Open the same hold in two tabs, change it in one, then save in the other: "This hold was
+      changed by someone else", with **Reload**.
+40. **Release all** from the row menu, with a reason: the hold moves to **Closed** (Released) and
+    its rolls are available again.
+41. **A hold ends by itself:**
+    - The quickest way locally is to make a hold, then in the database run
+      `UPDATE holds SET expires_at = now() + interval '1 minute' WHERE hold_no = 'H-000003';`.
+    - Within about two minutes the worker closes it (Expired), its rolls are available, and their
+      history says "The hold expired", by System.
+    - Mailpit (http://localhost:8026) gets "Hold expired" for whoever made it, and a hold ending
+      within 6 hours gets one "ending soon" email. Both wait for the end of quiet hours: set
+      **Settings → Email → Quiet hours** outside the time you're recording.
+42. **Labels:**
+    - On an inward, **Print labels for these N rolls**. The preview shows the real label; change the
+      size and copies, then **Download PDF** (one page per label, `rollsync-labels-<today>.pdf`)
+      or **Print**.
+    - One PDF holds at most 400 labels: 15 rolls × 30 copies says so and turns printing off.
+    - From Inventory, tick rolls → **Print labels**; from a roll's page, **Print label**.
+    - **Settings → Stock → Label sizes** (for example add `80x40`) and **Label title** (your
+      company name): the Labels screen offers the new size and prints the new title.
+43. **Phone roll lookup:** user menu → **Phone roll lookup**.
+    - On the Mac, Chrome's device toolbar (390 × 844) shows the phone layout. Point the camera at a
+      printed label, or type the number: the roll shows in a sheet, with **Open roll** and **Hold for
+      customer**.
+    - A real phone needs the camera, which browsers only allow over HTTPS (or on localhost), so
+      try it on the staging site rather than over the local network.
+44. **Roles:** a viewer sees Holds and hold details but no buttons, and no Labels. A roll on hold
+    can't be written off, and its spec is locked in Edit roll. An inward with a held roll can't be
+    cancelled.
 
 ---
 

@@ -14,7 +14,7 @@ from jinja2 import TemplateError
 from app.constants.const_notify import CHANNEL_EMAIL
 from app.constants.const_settings import SETTING_EMAIL_FROM
 from app.pkg.mail.mailer import EmailMessage, MailDeliveryError, Mailer
-from app.pkg.mail.templates import TemplateRenderer
+from app.pkg.templates.renderer import TemplateRenderer
 from app.services.service_settings import SettingsServiceInf
 
 EMAIL_TEXT_TEMPLATE = "email/{template}.txt"

@@ -41,6 +41,13 @@ class ConflictError(AppException):
     httpStatus = 409
     defaultMessage = "This was changed by someone else. Reload and try again"
 
+    # Raises when the screen sent an older version than the record has now
+    # (data.version: the version now).
+    @classmethod
+    def ensureCurrent(cls, current: int, sent: int) -> None:
+        if current != sent:
+            raise cls(data={"version": current})
+
 
 class InternalError(AppException):
     code = "INTERNAL_SERVER_ERROR"
@@ -62,3 +69,11 @@ class StepUpRequired(AppException):
     code = "STEP_UP_REQUIRED"
     httpStatus = 403
     defaultMessage = "Enter a code from your authenticator app to continue"
+
+
+# Some of the rolls asked for can't be used (taken, not available, gone).
+# data.rolls lists each with why; nothing was saved.
+class RollsUnavailable(AppException):
+    code = "ROLLS_UNAVAILABLE"
+    httpStatus = 409
+    defaultMessage = "Some of these rolls can't be used"

@@ -16,6 +16,7 @@ class AuditEntity(StrEnum):
     SETTINGS = "settings"
     INWARD = "inward"
     ROLL = "roll"
+    HOLD = "hold"
 
 
 ACTION_LOGIN = "auth.login"
@@ -55,3 +56,8 @@ ACTION_INWARD_CANCEL = "inward.cancel"
 ACTION_ROLL_EDIT = "roll.edit"
 ACTION_ROLL_WRITE_OFF = "roll.write_off"
 ACTION_ROLL_RESTORE = "roll.restore"
+ACTION_HOLD_CREATE = "hold.create"
+ACTION_HOLD_ADD_ROLLS = "hold.add_rolls"
+ACTION_HOLD_RELEASE = "hold.release"
+ACTION_HOLD_UPDATE = "hold.update"
+ACTION_HOLD_EXPIRE = "hold.expire"

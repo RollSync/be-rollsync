@@ -28,6 +28,7 @@ class Permission(StrEnum):
     RECONCILE = "reconcile"  # upload a packing list and run the check
     VIEW_PRICES = "view_prices"  # viewers never see prices
     MANAGE_OFFERS = "manage_offers"  # build and issue offers
+    PRINT_LABELS = "print_labels"
     # admin only
     EXTEND_HOLDS = "extend_holds"  # past the default, or no expiry
     OVERRIDE_HOLDS = "override_holds"  # dispatch a roll held for another customer
@@ -60,6 +61,7 @@ STAFF_PERMISSIONS = VIEWER_PERMISSIONS | {
     Permission.RECONCILE,
     Permission.VIEW_PRICES,
     Permission.MANAGE_OFFERS,
+    Permission.PRINT_LABELS,
 }
 ADMIN_PERMISSIONS = frozenset(Permission)
 
@@ -89,6 +91,7 @@ PERMISSION_AREAS = MappingProxyType(
         Permission.RECONCILE: "inward",
         Permission.VIEW_PRICES: "prices",
         Permission.MANAGE_OFFERS: "prices",
+        Permission.PRINT_LABELS: "stock",
         Permission.EXTEND_HOLDS: "holds",
         Permission.OVERRIDE_HOLDS: "holds",
         Permission.EDIT_CLOSED_ROLLS: "stock",

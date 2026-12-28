@@ -22,7 +22,7 @@ EMAIL_ROUTE = Route(channel="email", address="a@example.com")
 WHATSAPP_ROUTE = Route(channel="whatsapp", address="+919812345678")
 
 # Sample values for each email template (every value the template reads).
-TEMPLATE_SAMPLES = {
+TEMPLATE_SAMPLES: dict[str, dict[str, object]] = {
     "security_new_device": {
         "ip": "203.0.113.9",
         "device": "<b>Firefox</b>",
@@ -30,6 +30,23 @@ TEMPLATE_SAMPLES = {
     },
     "security_mfa_reset": {"email": "a@example.com", "at": "2026-12-21T10:50:00Z"},
     "test_email": {"at": "2026-12-21T10:50:00Z"},
+    "hold_expiring": {
+        "holdId": 7,
+        "holdNo": "H-000007",
+        "customer": "<b>Prime</b> Flexipack",
+        "rollCount": 3,
+        "totalKg": "1250.50",
+        "expiresAt": "2026-12-21T10:50:00Z",
+    },
+    "hold_expired": {
+        "holdId": 7,
+        "holdNo": "H-000007",
+        "customer": "<b>Prime</b> Flexipack",
+        "rollCount": 3,
+        "totalKg": "1250.50",
+        "expiredAt": "2026-12-21T10:50:00Z",
+        "releasedRolls": 3,
+    },
 }
 
 
@@ -128,3 +145,14 @@ def testValuesAreEscapedInHtmlEmails() -> None:
     html = renderer.render("email/security_new_device.html", context)
     assert "&lt;b&gt;Firefox&lt;/b&gt;" in html
     assert "<b>Firefox" not in html
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"), [(1, "Its 1 roll is back"), (3, "Its 3 rolls are back")]
+)
+def testTheExpiredHoldEmailCountsItsRolls(count: int, expected: str) -> None:
+    renderer = buildTemplateRenderer("Asia/Kolkata")
+    sample = {**TEMPLATE_SAMPLES["hold_expired"], "releasedRolls": count}
+    context = {**sample, "subject": "S", "appUrl": "https://a"}
+    assert expected in renderer.render("email/hold_expired.txt", context)
+    assert expected in renderer.render("email/hold_expired.html", context)

@@ -33,11 +33,13 @@ from app.core.auth import AuthContext
 from app.core.database import transaction
 from app.core.errors.domain import ResourceNotFound, ValidationError
 from app.core.pagination import PageParams
+from app.core.permissions import Permission
 from app.models.model_inwards import Roll
 from app.repositories.repo_rolls import (
     ExportQuery,
     ExportRow,
     RollDetailRow,
+    RollHoldRow,
     RollRepositoryInf,
     RollRow,
     StatusTotal,
@@ -53,6 +55,7 @@ from app.schemas.schema_rolls import (
     RollEventOut,
     RollFilterOptionsOut,
     RollFilters,
+    RollHoldOut,
     RollInwardOut,
     RollListItemOut,
     RollMatchesOut,
@@ -149,6 +152,7 @@ class RollService(RollServiceInf):
             microns=options.microns,
             widths=options.widths,
             suppliers=[NamedRefOut(id=key, name=name) for key, name in options.suppliers],
+            customers=[NamedRefOut(id=key, name=name) for key, name in options.customers],
             locations=options.locations,
         )
 
@@ -212,11 +216,14 @@ class RollService(RollServiceInf):
             edit=RollEditRulesOut(
                 fields=[editFieldOf(key, mode) for key in rules.fields],
                 reasonRequired=rules.reasonRequired,
+                note=rules.note,
             )
             if rules
             else None,
             writeOff=MovementType.WRITE_OFF in moves,
             restore=MovementType.RESTORE in moves,
+            hold=MovementType.HOLD in moves,
+            printLabel=context.can(Permission.PRINT_LABELS),
         )
 
 
@@ -307,6 +314,18 @@ def listItemOf(row: RollRow) -> RollListItemOut:
         inwardId=roll.inwardId,
         inwardNo=row.inwardNo,
         receivedOn=row.receivedOn,
+        hold=rollHoldOf(row.hold),
+    )
+
+
+def rollHoldOf(hold: RollHoldRow | None) -> RollHoldOut | None:
+    if hold is None:
+        return None
+    return RollHoldOut(
+        id=hold.holdId,
+        holdNo=hold.holdNo,
+        customer=NamedRefOut(id=hold.customerId, name=hold.customerName),
+        expiresAt=hold.expiresAt,
     )
 
 
@@ -353,6 +372,7 @@ def detailOf(parts: RollDetailParts) -> RollDetailOut:
         createdAt=roll.createdAt,
         updatedAt=roll.updatedAt,
         inward=inwardOf(row),
+        hold=rollHoldOf(row.hold),
         history=parts.history,
         actions=parts.actions,
     )

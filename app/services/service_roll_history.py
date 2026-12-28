@@ -6,7 +6,7 @@ from app.constants.const_rolls import RollEventKind
 from app.repositories.repo_rolls import MovementRow
 from app.schemas.schema_audit import AuditOut, FieldChangeOut
 from app.schemas.schema_common import PersonOut
-from app.schemas.schema_rolls import RollEventOut, RollFieldChangeOut
+from app.schemas.schema_rolls import RollEventHoldOut, RollEventOut, RollFieldChangeOut
 from app.services.service_roll_state import labelOf, ruleOf
 
 
@@ -26,7 +26,15 @@ def eventOfMovement(row: MovementRow) -> RollEventOut:
         summary=None,
         changes=None,
         by=personOf(movement.userId, row.userName),
+        hold=eventHoldOf(row),
     )
+
+
+def eventHoldOf(row: MovementRow) -> RollEventHoldOut | None:
+    holdId = row.movement.holdId
+    if holdId is None or row.holdNo is None:
+        return None
+    return RollEventHoldOut(id=holdId, holdNo=row.holdNo, customerName=row.customerName or "")
 
 
 def eventOfEdit(entry: AuditOut) -> RollEventOut:
@@ -38,6 +46,7 @@ def eventOfEdit(entry: AuditOut) -> RollEventOut:
         summary=entry.summary,
         changes=changesOf(entry.changes or {}),
         by=entry.user,
+        hold=None,
     )
 
 

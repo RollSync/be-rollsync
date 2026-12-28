@@ -196,6 +196,10 @@ def listProblem(rule: SettingRule, value: Any) -> str | None:
         return f"Each item must be at most {rule.maxLength} characters"
     if len({item.strip().casefold() for item in value}) < len(value):
         return "Each item must be different"
+    if rule.pattern is not None:
+        wrong = [item for item in value if re.fullmatch(rule.pattern, item.strip()) is None]
+        if wrong:
+            return f'"{wrong[0].strip()}" isn\'t right. {rule.hint or "Check its format"}'
     return None
 
 
@@ -205,7 +209,7 @@ def textProblem(rule: SettingRule, value: str) -> str | None:
     if rule.maxLength is not None and len(value) > rule.maxLength:
         return f"Must be at most {rule.maxLength} characters"
     if rule.pattern is not None and re.fullmatch(rule.pattern, value) is None:
-        return "Is not in the right format"
+        return rule.hint or "Is not in the right format"
     return None
 
 

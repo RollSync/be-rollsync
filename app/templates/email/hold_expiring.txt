@@ -1,0 +1,10 @@
+Hold {{ holdNo }} for {{ customer }} ends soon. When it ends, its rolls go back to available stock.
+
+Ends:  {{ expiresAt | localTime }}
+Rolls: {{ rollCount }} ({{ totalKg }} kg)
+
+To keep the rolls longer, an admin can extend the hold:
+{{ appUrl }}/holds/{{ holdId }}
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

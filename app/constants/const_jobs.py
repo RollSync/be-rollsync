@@ -15,3 +15,9 @@ CLEANUP_MINUTE = 0
 # IMPORT_DRAFT_RETENTION_HOURS) are removed every this many minutes.
 JOB_STALE_DRAFTS = "staleDrafts"
 STALE_DRAFTS_INTERVAL_MINUTES = 15
+# Holds past their expiry are ended every minute, so a hold never lasts much
+# beyond its time; holds ending soon are warned about every five minutes.
+JOB_HOLD_EXPIRY = "holdExpiry"
+HOLD_EXPIRY_INTERVAL_MINUTES = 1
+JOB_HOLD_WARNINGS = "holdWarnings"
+HOLD_WARNINGS_INTERVAL_MINUTES = 5

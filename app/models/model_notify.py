@@ -49,3 +49,17 @@ class NotificationOutbox(IdMixin, CreatedAtMixin, Base):
     lastError: Mapped[str | None] = mapped_column("last_error")
     providerMsgId: Mapped[str | None] = mapped_column("provider_msg_id")
     sentAt: Mapped[datetime | None] = mapped_column("sent_at")
+
+
+# "Send once until it recovers": one open row per kind and subject
+# ("hold:226"); closed when the condition clears.
+class Alert(IdMixin, Base):
+    __tablename__ = "alerts"
+
+    kind: Mapped[str] = mapped_column(ForeignKey("notification_kinds.kind"))
+    subjectKey: Mapped[str] = mapped_column("subject_key")
+    title: Mapped[str]
+    state: Mapped[str] = mapped_column(default="open")
+    openedAt: Mapped[datetime] = mapped_column("opened_at", server_default=func.now())
+    closedAt: Mapped[datetime | None] = mapped_column("closed_at")
+    lastValue: Mapped[dict[str, Any] | None] = mapped_column("last_value")

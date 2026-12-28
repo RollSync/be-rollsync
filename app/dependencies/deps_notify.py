@@ -26,7 +26,7 @@ from app.pkg.mail.fake_mailer import FakeMailer
 from app.pkg.mail.mailer import Mailer
 from app.pkg.mail.ses_mailer import SesMailer
 from app.pkg.mail.smtp_mailer import SmtpMailer, SmtpOptions
-from app.pkg.mail.templates import TemplateRenderer
+from app.pkg.templates.renderer import TemplateRenderer
 from app.repositories.repo_notify_prefs import NotifyPrefRepository
 from app.repositories.repo_outbox import OutboxRepository
 from app.repositories.repo_sessions import SessionRepository

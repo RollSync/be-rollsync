@@ -8,7 +8,9 @@ from app.routes import (
     route_audit,
     route_auth,
     route_health,
+    route_holds,
     route_inwards,
+    route_labels,
     route_masters,
     route_mfa,
     route_notify,
@@ -30,4 +32,6 @@ apiRouter.include_router(route_settings.router)
 apiRouter.include_router(route_notify.router)
 apiRouter.include_router(route_inwards.router)
 apiRouter.include_router(route_rolls.router)
+apiRouter.include_router(route_holds.router)
+apiRouter.include_router(route_labels.router)
 apiRouter.include_router(route_reports.router)

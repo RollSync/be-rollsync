@@ -1,0 +1,9 @@
+Hold {{ holdNo }} for {{ customer }} expired. {% if releasedRolls == 1 %}Its 1 roll is{% else %}Its {{ releasedRolls }} rolls are{% endif %} back in available stock.
+
+Expired: {{ expiredAt | localTime }}
+
+If the customer still wants them, tick them in Inventory and hold them again. The hold lists its rolls:
+{{ appUrl }}/holds/{{ holdId }}
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

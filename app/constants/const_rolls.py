@@ -15,8 +15,23 @@ class RollStatus(StrEnum):
     MISSING = "missing"
 
 
+# How a status reads in a message ("Written off, not available").
+ROLL_STATUS_LABELS = MappingProxyType(
+    {
+        RollStatus.AVAILABLE: "Available",
+        RollStatus.ON_HOLD: "On hold",
+        RollStatus.DISPATCHED: "Dispatched",
+        RollStatus.WRITTEN_OFF: "Written off",
+        RollStatus.MISSING: "Missing",
+    }
+)
+
+
 class MovementType(StrEnum):
     INWARD = "inward"
+    HOLD = "hold"
+    RELEASE = "release"
+    EXPIRE = "expire"
     WRITE_OFF = "write_off"
     RESTORE = "restore"
 
@@ -49,6 +64,21 @@ class Transition:
 
 ROLL_TRANSITIONS = MappingProxyType(
     {
+        MovementType.HOLD: Transition(
+            frozenset({RollStatus.AVAILABLE}),
+            RollStatus.ON_HOLD,
+            "Only an available roll can be held",
+        ),
+        MovementType.RELEASE: Transition(
+            frozenset({RollStatus.ON_HOLD}),
+            RollStatus.AVAILABLE,
+            "Only a roll on hold can be released",
+        ),
+        MovementType.EXPIRE: Transition(
+            frozenset({RollStatus.ON_HOLD}),
+            RollStatus.AVAILABLE,
+            "Only a roll on hold can be released",
+        ),
         MovementType.WRITE_OFF: Transition(
             frozenset({RollStatus.AVAILABLE, RollStatus.MISSING}),
             RollStatus.WRITTEN_OFF,
@@ -102,6 +132,9 @@ class SortOrder(StrEnum):
 # What a roll's history shows: its status moves, and field edits (audit log).
 class RollEventKind(StrEnum):
     INWARD = "inward"
+    HOLD = "hold"
+    RELEASE = "release"
+    EXPIRE = "expire"
     WRITE_OFF = "write_off"
     RESTORE = "restore"
     EDIT = "edit"

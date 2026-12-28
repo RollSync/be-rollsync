@@ -11,6 +11,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.constants.const_audit import AuditEntity
 from app.core.pagination import PageParams, PageResult
 from app.models.model_audit import AuditLog
+from app.models.model_holds import Hold
 from app.models.model_inwards import Inward, Roll
 from app.models.model_masters import Customer, Supplier
 from app.models.model_users import LoginSession, User
@@ -53,6 +54,7 @@ LABEL_SOURCES: dict[str, LabelSource] = {
     AuditEntity.USER: namedBy(User.id, User.fullName),
     AuditEntity.SUPPLIER: namedBy(Supplier.id, Supplier.name),
     AuditEntity.CUSTOMER: namedBy(Customer.id, Customer.name),
+    AuditEntity.HOLD: namedBy(Hold.id, Hold.holdNo),
     AuditEntity.SESSION: sessionNames,
 }
 
