@@ -5,6 +5,7 @@
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+from app.constants.const_labels import LABEL_SIZE_HINT, LABEL_SIZE_PATTERN
 from app.constants.const_rolls import RollNumberMode
 
 SETTING_MFA_STEP_UP_MINUTES = "mfa_step_up_minutes"
@@ -22,6 +23,14 @@ SETTING_RECEIPT_WEIGHT_WARN_PCT = "receipt_weight_warn_pct"
 SETTING_WEIGHT_CHECK_TOLERANCE_PCT = "weight_check_tolerance_pct"
 # The reasons an admin picks from when writing a roll off.
 SETTING_WRITE_OFF_REASONS = "write_off_reasons"
+# Holds: how long a new hold lasts (the most staff may choose), and when
+# "ending soon" alerts go out.
+SETTING_HOLD_DEFAULT_DAYS = "hold_default_days"
+SETTING_ALERT_HOLD_EXPIRING_HOURS = "alert_hold_expiring_hours"
+# Labels: the sizes offered ("100x50", the first is the default) and the title
+# printed at the top of each label.
+SETTING_LABEL_SIZES = "label_sizes"
+SETTING_LABEL_TITLE = "label_title"
 
 # Value types a setting can have.
 SETTING_INT = "int"
@@ -51,13 +60,15 @@ class SettingRule:
     pattern: str | None = None
     choices: tuple[str, ...] = field(default_factory=tuple)
     maxItems: int | None = None
+    # what to say when a value (or a list item) doesn't match the pattern
+    hint: str | None = None
 
 
 PERCENT = SettingRule(SETTING_NUMBER, minimum=0, maximum=100)
 
 SETTING_RULES = MappingProxyType(
     {
-        "hold_default_days": SettingRule(SETTING_INT, minimum=1, maximum=60),
+        SETTING_HOLD_DEFAULT_DAYS: SettingRule(SETTING_INT, minimum=1, maximum=60),
         "dispatch_variance_warn_pct": PERCENT,
         SETTING_WEIGHT_CHECK_TOLERANCE_PCT: PERCENT,
         "ocr_enabled": SettingRule(SETTING_BOOL),
@@ -69,7 +80,7 @@ SETTING_RULES = MappingProxyType(
         SETTING_DIGEST_TIME: SettingRule(SETTING_TIME, pattern=TIME_PATTERN),
         SETTING_DIGEST_ENABLED: SettingRule(SETTING_BOOL),
         SETTING_QUIET_HOURS: SettingRule(SETTING_TIME_WINDOW, pattern=TIME_WINDOW_PATTERN),
-        "alert_hold_expiring_hours": SettingRule(SETTING_INT, minimum=1, maximum=168),
+        SETTING_ALERT_HOLD_EXPIRING_HOURS: SettingRule(SETTING_INT, minimum=1, maximum=168),
         "low_stock_recover_margin_pct": PERCENT,
         SETTING_MFA_STEP_UP_MINUTES: SettingRule(SETTING_INT, minimum=1, maximum=60),
         SETTING_SCAN_IDLE_MINUTES: SettingRule(SETTING_INT, minimum=5, maximum=720),
@@ -83,5 +94,9 @@ SETTING_RULES = MappingProxyType(
         SETTING_WEIGH_ON_RECEIPT: SettingRule(SETTING_BOOL),
         SETTING_RECEIPT_WEIGHT_WARN_PCT: PERCENT,
         SETTING_WRITE_OFF_REASONS: SettingRule(SETTING_LIST, maxLength=40, maxItems=20),
+        SETTING_LABEL_SIZES: SettingRule(
+            SETTING_LIST, maxItems=10, pattern=LABEL_SIZE_PATTERN, hint=LABEL_SIZE_HINT
+        ),
+        SETTING_LABEL_TITLE: SettingRule(SETTING_TEXT, maxLength=40),
     }
 )

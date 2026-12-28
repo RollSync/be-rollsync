@@ -19,3 +19,17 @@ async def masters(db: DbProbe) -> dict[str, int]:
         "INSERT INTO suppliers (name, is_active) VALUES ('Old Mill', false) RETURNING id"
     )
     return {"mill": mill, "other": other, "closed": closed}
+
+
+# Customers Prime Flexipack (Pune), Apex Packaging and an inactive one: their
+# ids by "prime", "apex" and "closed".
+@pytest.fixture
+async def customers(db: DbProbe) -> dict[str, int]:
+    prime = await db.fetchval(
+        "INSERT INTO customers (name, city) VALUES ('Prime Flexipack', 'Pune') RETURNING id"
+    )
+    apex = await db.fetchval("INSERT INTO customers (name) VALUES ('Apex Packaging') RETURNING id")
+    closed = await db.fetchval(
+        "INSERT INTO customers (name, is_active) VALUES ('Gone Ltd', false) RETURNING id"
+    )
+    return {"prime": prime, "apex": apex, "closed": closed}

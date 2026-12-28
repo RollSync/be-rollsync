@@ -1,5 +1,5 @@
-# Renders message templates (Jinja2) from one folder. HTML templates are
-# escaped automatically; a missing value is an error, never a blank.
+# Renders templates (Jinja2) from one folder: messages and printed labels. HTML
+# templates are escaped automatically; a missing value is an error, never a blank.
 
 from collections.abc import Callable, Mapping
 from pathlib import Path

@@ -47,6 +47,11 @@ CLOSED_STATUSES = frozenset({RollStatus.DISPATCHED, RollStatus.WRITTEN_OFF})
 # The write-off reason whose note must say what happened.
 WRITE_OFF_REASON_OTHER = "Other"
 FIELD_LOCKED_ON_HOLD = "Can't change this while the roll is on hold"
+# Shown above the form of a roll on hold, whose number and spec aren't offered.
+SPEC_LOCKED_NOTE = (
+    "This roll is on hold, so its number and spec can't be changed. "
+    "Release it from its hold to change them."
+)
 OWN_NUMBER_FIXED = "RollSync numbers can't be changed. Change the mill no. instead"
 NO_MILL_NUMBER = "This roll uses the mill's number. Change the roll no. instead"
 CLOSED_ROLL_ADMIN_ONLY = "Only an admin can change a dispatched or written-off roll"

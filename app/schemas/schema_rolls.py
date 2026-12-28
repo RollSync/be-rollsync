@@ -43,6 +43,8 @@ class RollFilters:
     microns: tuple[Decimal, ...] = ()
     widths: tuple[Decimal, ...] = ()
     supplierIds: tuple[int, ...] = ()
+    # rolls in an active hold for one of these customers
+    customerIds: tuple[int, ...] = ()
     locations: tuple[str, ...] = ()
     receivedFrom: date | None = None
     receivedTo: date | None = None
@@ -60,6 +62,14 @@ class RollPageQuery:
     filters: RollFilters
     order: RollOrder
     params: PageParams
+
+
+# The active hold a roll is in (expiresAt None = no expiry).
+class RollHoldOut(ApiModel):
+    id: int
+    holdNo: str
+    customer: NamedRefOut
+    expiresAt: datetime | None
 
 
 # One row of the Inventory list (and of a look-up).
@@ -82,6 +92,7 @@ class RollListItemOut(ApiModel):
     inwardId: int
     inwardNo: str
     receivedOn: date
+    hold: RollHoldOut | None
 
 
 # Rolls per tab under the current filters (search included, tab ignored).
@@ -113,6 +124,8 @@ class RollFilterOptionsOut(ApiModel):
     microns: list[Decimal]
     widths: list[Decimal]
     suppliers: list[NamedRefOut]
+    # customers with rolls on hold
+    customers: list[NamedRefOut]
     locations: list[str | None]
 
 
@@ -147,6 +160,13 @@ class RollFieldChangeOut(ApiModel):
 
 # One entry of a roll's history: a status move (with where it moved to) or an
 # edit (with the fields changed, in form order).
+# The hold a hold, release or expire event is about.
+class RollEventHoldOut(ApiModel):
+    id: int
+    holdNo: str
+    customerName: str
+
+
 class RollEventOut(ApiModel):
     at: datetime
     kind: RollEventKind
@@ -155,6 +175,7 @@ class RollEventOut(ApiModel):
     summary: str | None
     changes: list[RollFieldChangeOut] | None
     by: PersonOut | None
+    hold: RollEventHoldOut | None
 
 
 # A field the edit form shows: its label, how it is read (numbers right-aligned,
@@ -166,10 +187,12 @@ class RollEditFieldOut(ApiModel):
     required: bool
 
 
-# What the caller may change in an edit (in form order), and whether it needs a reason.
+# What the caller may change in an edit (in form order), whether it needs a
+# reason, and why some fields aren't offered (a roll on hold), if they aren't.
 class RollEditRulesOut(ApiModel):
     fields: list[RollEditFieldOut]
     reasonRequired: bool
+    note: str | None
 
 
 # What the caller may do with this roll now (None / False: not allowed).
@@ -177,6 +200,9 @@ class RollActionsOut(ApiModel):
     edit: RollEditRulesOut | None
     writeOff: bool
     restore: bool
+    # hold it for a customer (an available roll, for those who manage holds)
+    hold: bool
+    printLabel: bool
 
 
 # The scale weight against what the mill's figures say the roll should weigh
@@ -217,6 +243,7 @@ class RollDetailOut(ApiModel):
     createdAt: datetime
     updatedAt: datetime
     inward: RollInwardOut
+    hold: RollHoldOut | None
     # newest first
     history: list[RollEventOut]
     actions: RollActionsOut

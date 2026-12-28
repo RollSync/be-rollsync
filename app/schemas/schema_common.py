@@ -18,6 +18,7 @@ EMAIL_MAX_LENGTH = 254
 NAME_MAX_LENGTH = 200
 TEXT_MAX_LENGTH = 500
 NOTHING_TO_CHANGE = "Send at least one field to change"
+REPEATED_IDS = "The same item is listed more than once"
 SECRET_INPUT_MAX_LENGTH = 1024
 
 
@@ -76,6 +77,16 @@ SixDigitCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r
 Version = Annotated[int, Field(gt=0)]
 # Why someone did something (required where it is asked for).
 Reason = Annotated[ShortText, StringConstraints(min_length=1)]
+
+
+def uniqueIds(ids: list[int]) -> list[int]:
+    if len(set(ids)) < len(ids):
+        raise ValueError(REPEATED_IDS)
+    return ids
+
+
+# Record ids, each listed once.
+UniqueIds = Annotated[list[Annotated[int, Field(gt=0)]], AfterValidator(uniqueIds)]
 
 
 # A user as other records show them: who did it, who changed it.

@@ -3,6 +3,7 @@
 
 import pytest
 
+from app.constants.const_roll_edits import SPEC_LOCKED_NOTE
 from app.constants.const_rolls import ROLL_TRANSITIONS, MovementType, RollNumberMode, RollStatus
 from app.core.auth import AuthContext, SessionStage
 from app.core.errors.domain import ValidationError
@@ -102,6 +103,10 @@ def testARollOnHoldKeepsItsSpec() -> None:
     assert SPEC.isdisjoint(rules.fields)
     assert {"locationCode", "scaleWeightKg", "remarks"} <= set(rules.fields)
     assert set(rules.locked) == SPEC
+    assert rules.note == SPEC_LOCKED_NOTE
+    available = POLICY.editRules(rollIn(RollStatus.AVAILABLE), contextFor(Role.STAFF))
+    assert available is not None
+    assert available.note is None
 
 
 @pytest.mark.parametrize("status", [RollStatus.DISPATCHED, RollStatus.WRITTEN_OFF])
@@ -121,7 +126,9 @@ def testViewersEditNothingAndMoveNothing() -> None:
 
 def testMovesFollowBothPermissionAndStatus() -> None:
     admin, staff = contextFor(Role.ADMIN), contextFor(Role.STAFF)
-    assert POLICY.allowedMoves(rollIn(RollStatus.AVAILABLE), admin) == {MovementType.WRITE_OFF}
+    available, onHold = rollIn(RollStatus.AVAILABLE), rollIn(RollStatus.ON_HOLD)
+    assert POLICY.allowedMoves(available, admin) == {MovementType.WRITE_OFF, MovementType.HOLD}
     assert POLICY.allowedMoves(rollIn(RollStatus.WRITTEN_OFF), admin) == {MovementType.RESTORE}
-    assert POLICY.allowedMoves(rollIn(RollStatus.ON_HOLD), admin) == frozenset()
-    assert POLICY.allowedMoves(rollIn(RollStatus.AVAILABLE), staff) == frozenset()
+    assert POLICY.allowedMoves(onHold, admin) == {MovementType.RELEASE}
+    assert POLICY.allowedMoves(available, staff) == {MovementType.HOLD}
+    assert POLICY.allowedMoves(onHold, staff) == {MovementType.RELEASE}

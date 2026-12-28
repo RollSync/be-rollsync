@@ -87,8 +87,7 @@ class InwardChangeService(InwardChangeServiceInf):
     async def editDetails(self, context: AuthContext, edit: InwardEdit) -> InwardDetailOut:
         async with transaction(self.session):
             inward = await self.openInward(edit.inwardId)
-            if inward.version != edit.body.version:
-                raise ConflictError(data={"version": inward.version})
+            ConflictError.ensureCurrent(inward.version, edit.body.version)
             sent = sentFields(edit.body)
             updates = {
                 key: value

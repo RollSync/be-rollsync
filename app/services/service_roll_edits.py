@@ -164,7 +164,7 @@ class RollEditService(RollEditServiceInf):
         async with transaction(self.session):
             roll = await self.lockedRoll(change.rollId)
             # A stale screen first: the roll may have been closed by someone else since.
-            ensureVersion(roll, body.version)
+            ConflictError.ensureCurrent(roll.version, body.version)
             rules = self.policy.editRules(roll, context)
             if rules is None:
                 raise Forbidden(CLOSED_ROLL_ADMIN_ONLY)
@@ -184,7 +184,7 @@ class RollEditService(RollEditServiceInf):
         body = request.body
         async with transaction(self.session):
             roll = await self.lockedRoll(request.rollId)
-            ensureVersion(roll, body.version)
+            ConflictError.ensureCurrent(roll.version, body.version)
             reasons = await self.settings.getTextList(SETTING_WRITE_OFF_REASONS)
             reason = writeOffReasonOf(body, reasons)
             summary = ROLL_WRITTEN_OFF_SUMMARY.format(rollNo=roll.rollNo, reason=reason)
@@ -197,7 +197,7 @@ class RollEditService(RollEditServiceInf):
         body = request.body
         async with transaction(self.session):
             roll = await self.lockedRoll(request.rollId)
-            ensureVersion(roll, body.version)
+            ConflictError.ensureCurrent(roll.version, body.version)
             summary = ROLL_RESTORED_SUMMARY.format(rollNo=roll.rollNo, reason=body.reason)
             move = RollMove(type=MovementType.RESTORE, userId=context.userId, reason=body.reason)
             await self.moveRoll(MoveRequest(context, roll, move, summary))
@@ -313,13 +313,6 @@ class EditRecord:
     roll: Roll
     updates: dict[str, Any]
     reason: str | None
-
-
-# Raises ConflictError (data.version: the roll's version now) when the screen
-# read an older version.
-def ensureVersion(roll: Roll, version: int) -> None:
-    if roll.version != version:
-        raise ConflictError(data={"version": roll.version})
 
 
 # Raises ValidationError naming every sent field the rules don't let the

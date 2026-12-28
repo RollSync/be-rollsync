@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+@page { size: {{ widthMm }}mm {{ heightMm }}mm; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Noto Sans", "Helvetica Neue", Arial, sans-serif; color: #000; }
+.label { width: {{ widthMm }}mm; height: {{ heightMm }}mm; padding: {{ paddingMm }}mm; display: flex; flex-direction: column; overflow: hidden; page-break-after: always; }
+.label:last-child { page-break-after: auto; }
+.top { display: flex; justify-content: space-between; align-items: center; font-size: {{ smallPt }}pt; font-weight: 700; border-bottom: 0.3mm solid #000; padding-bottom: 1mm; }
+.mid { display: flex; justify-content: space-between; gap: 2mm; padding-top: 1.5mm; flex: 1; min-height: 0; }
+.roll { font-size: {{ rollPt }}pt; font-weight: 700; line-height: 1; white-space: nowrap; }
+.lines { margin-top: 1.5mm; font-size: {{ smallPt }}pt; line-height: 1.35; }
+.film { font-weight: 700; }
+.weight { font-weight: 700; font-size: {{ weightPt }}pt; }
+.key { color: #333; }
+.qr { width: {{ qrMm }}mm; height: {{ qrMm }}mm; flex-shrink: 0; }
+.bar { height: {{ barMm }}mm; width: 100%; margin-top: 1mm; }
+.bar-text { text-align: center; font-size: {{ smallPt }}pt; letter-spacing: 0.08em; }
+</style>
+</head>
+<body>
+{% for label in labels %}
+<div class="label">
+  <div class="top"><span>{{ title }}</span><span>{{ label.inwardNo }}</span></div>
+  <div class="mid">
+    <div>
+      <div class="roll">{{ label.rollNo }}</div>
+      <div class="lines">
+        <div class="film">{{ label.spec }}</div>
+        <div>{{ label.size }}</div>
+        <div class="weight">{{ label.weight }}</div>
+        {% if label.millRollNo %}<div><span class="key">Mill no.</span> {{ label.millRollNo }}</div>{% endif %}
+        <div><span class="key">Received</span> {{ label.receivedOn }}</div>
+      </div>
+    </div>
+    <img class="qr" src="{{ label.qr }}" alt="">
+  </div>
+  {% if label.barcode %}
+  <img class="bar" src="{{ label.barcode }}" alt="">
+  <div class="bar-text">{{ label.rollNo }}</div>
+  {% endif %}
+</div>
+{% endfor %}
+</body>
+</html>

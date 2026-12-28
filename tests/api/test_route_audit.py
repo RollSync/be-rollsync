@@ -73,7 +73,7 @@ async def testFiltersThatContradictEachOtherAreRefused(adminClient: AsyncClient)
 
 
 async def testAnUnknownAreaIsRefused(adminClient: AsyncClient) -> None:
-    assert (await adminClient.get(f"{AUDIT}?entityType=hold")).status_code == 400
+    assert (await adminClient.get(f"{AUDIT}?entityType=dispatch")).status_code == 400
 
 
 async def testEachEntryNamesItsRecordAsItIsCalledNow(

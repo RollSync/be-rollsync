@@ -1,0 +1,8 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;">Hold <strong>{{ holdNo }}</strong> for <strong>{{ customer }}</strong> expired. {% if releasedRolls == 1 %}Its 1 roll is{% else %}Its {{ releasedRolls }} rolls are{% endif %} back in available stock.</p>
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;font-size:14px;">
+<tr><td style="padding:2px 16px 2px 0;color:#5b636d;">Expired</td><td>{{ expiredAt | localTime }}</td></tr>
+</table>
+<p style="margin:0;">If the customer still wants them, tick them in Inventory and hold them again. <a href="{{ appUrl }}/holds/{{ holdId }}" style="color:#1d5fd1;">The hold</a> lists its rolls.</p>
+{% endblock %}

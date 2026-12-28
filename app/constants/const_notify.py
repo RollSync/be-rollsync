@@ -6,6 +6,8 @@ from types import MappingProxyType
 # Notification kinds (rows of notification_kinds) the code queues.
 KIND_SECURITY = "security"
 KIND_TEST = "test"
+KIND_HOLD_EXPIRING = "hold_expiring"
+KIND_HOLD_EXPIRED = "hold_expired"
 
 # Kinds that only concern admins (approvals, swaps, overrides, integrity):
 # other roles don't see them on My email alerts.
@@ -24,6 +26,8 @@ CHANNEL_WHATSAPP = "whatsapp"
 TEMPLATE_NEW_DEVICE = "security_new_device"
 TEMPLATE_MFA_RESET = "security_mfa_reset"
 TEMPLATE_TEST = "test_email"
+TEMPLATE_HOLD_EXPIRING = "hold_expiring"
+TEMPLATE_HOLD_EXPIRED = "hold_expired"
 
 # Subject of the email a user gets when their account signs in from a new
 # browser or network (system design §11).
@@ -32,16 +36,29 @@ SUBJECT_NEW_DEVICE = "New sign-in to your RollSync account"
 SUBJECT_MFA_RESET = "Two-factor sign-in was reset on your RollSync account"
 # Subject of the test email a user sends themselves from My email alerts.
 SUBJECT_TEST = "Test email from RollSync"
+# Subjects of the hold alerts, sent to whoever made the hold.
+SUBJECT_HOLD_EXPIRING = "Hold {holdNo} for {customer} ends soon"
+SUBJECT_HOLD_EXPIRED = "Hold {holdNo} for {customer} expired"
 
 # Event key of a security message: one per audit entry.
 SECURITY_EVENT_KEY_FORMAT = "security:{auditId}"
 # Event key of a test email: one per user per minute, so the button can't flood the outbox.
 TEST_EVENT_KEY_FORMAT = "test:{userId}:{minute}"
+# Event and alert keys of a hold: the ending-soon notice is sent once per
+# expiry time (a changed expiry can warn again), the expiry once.
+HOLD_SUBJECT_PREFIX = "hold:"
+HOLD_SUBJECT_KEY_FORMAT = HOLD_SUBJECT_PREFIX + "{holdId}"
+HOLD_EXPIRING_EVENT_KEY_FORMAT = "hold_expiring:{holdId}:{expiresAt}"
+HOLD_EXPIRED_EVENT_KEY_FORMAT = "hold_expired:{holdId}"
 TEST_EVENT_MINUTE_FORMAT = "%Y%m%d%H%M"
 TEST_EMAIL_WINDOW_SECONDS = 60
 # Dedupe key of one outbox row: the event, the recipient and the channel, so
 # the same message is never queued twice.
 OUTBOX_DEDUPE_KEY_FORMAT = "{event}:user:{userId}:{channel}"
+
+# Alert states (alerts.state).
+ALERT_OPEN = "open"
+ALERT_CLOSED = "closed"
 
 # Outbox status values (notification_outbox.status).
 OUTBOX_PENDING = "pending"

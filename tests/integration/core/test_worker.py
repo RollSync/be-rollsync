@@ -13,10 +13,16 @@ from app.worker import buildJobs
 
 def testTheWorkerSchedulesEveryJob(settings: Settings) -> None:
     jobs = {job.name: job for job in buildJobs(settings)}
-    assert set(jobs) == {"outboxDispatch", "cleanup", "staleDrafts"}
-    assert isinstance(jobs["outboxDispatch"].trigger, IntervalTrigger)
+    assert set(jobs) == {
+        "outboxDispatch",
+        "cleanup",
+        "staleDrafts",
+        "holdExpiry",
+        "holdWarnings",
+    }
     assert isinstance(jobs["cleanup"].trigger, CronTrigger)
-    assert isinstance(jobs["staleDrafts"].trigger, IntervalTrigger)
+    for name in ("outboxDispatch", "staleDrafts", "holdExpiry", "holdWarnings"):
+        assert isinstance(jobs[name].trigger, IntervalTrigger)
 
 
 async def testTheSendersMatchTheLiveChannels(settings: Settings, database: Database) -> None:

@@ -15,6 +15,7 @@ from app.dependencies.deps_inwards import ReceivingKit
 from app.dependencies.deps_notify import buildSendingKit
 from app.jobs.base_job import JobRunner, ScheduledJob
 from app.jobs.job_cleanup import cleanupJob
+from app.jobs.job_holds import holdExpiryJob, holdWarningsJob
 from app.jobs.job_inward_drafts import staleDraftsJob
 from app.jobs.job_outbox import outboxDispatchJob
 
@@ -27,6 +28,8 @@ def buildJobs(settings: Settings) -> tuple[ScheduledJob, ...]:
         outboxDispatchJob(kit),
         cleanupJob(settings.timezone, getLogger("app.jobs.cleanup")),
         staleDraftsJob(receiving, getLogger("app.jobs.staleDrafts")),
+        holdExpiryJob(settings, getLogger("app.jobs.holdExpiry")),
+        holdWarningsJob(settings, getLogger("app.jobs.holdWarnings")),
     )
 
 

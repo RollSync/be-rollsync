@@ -234,7 +234,16 @@ async def testDetailsShowTheDeliveryHistoryAndWhatTheCallerMayDo(
     assert (detail["actions"]["writeOff"], detail["actions"]["restore"]) == (False, False)
     assert (await roll(adminClient, stock["S 1"]))["actions"]["writeOff"] is True
     viewer = await roll(viewerClient, stock["S 1"])
-    assert viewer["actions"] == {"edit": None, "writeOff": False, "restore": False}
+    assert viewer["actions"] == {
+        "edit": None,
+        "writeOff": False,
+        "restore": False,
+        "hold": False,
+        "printLabel": False,
+    }
+    staff = await roll(staffClient, stock["S 1"])
+    assert (staff["actions"]["hold"], staff["actions"]["printLabel"]) == (True, True)
+    assert staff["hold"] is None
     assert (await viewerClient.get(f"{API}/rolls/999999")).status_code == 404
 
 
