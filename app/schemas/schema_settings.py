@@ -23,6 +23,8 @@ class SettingOut(ApiModel):
     # list: the most items
     maxItems: int | None
     choices: list[str]
+    # text: may be left empty
+    optional: bool
     updatedAt: datetime
     updatedBy: PersonOut | None
 

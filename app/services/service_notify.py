@@ -1,7 +1,8 @@
 # Queues messages in the outbox, inside the caller's transaction; the
 # outboxDispatch job sends them. One notice becomes one row per channel the
 # recipient gets it on (email, and WhatsApp once that channel is live).
-# Non-urgent notices wait until quiet hours end.
+# Non-urgent notices wait until quiet hours end, unless they would be useless
+# by then (their expiresAt comes first).
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
@@ -37,7 +38,9 @@ class Recipient:
 
 
 # Something to tell a user. eventKey names the event once (e.g. "security:42");
-# with the user and channel it makes each row's dedupe key.
+# with the user and channel it makes each row's dedupe key. expiresAt is when
+# the notice stops being useful: it is never held for quiet hours past it, and
+# is given up on if still unsent then.
 @dataclass(frozen=True)
 class Notice:
     kind: str
@@ -46,6 +49,18 @@ class Notice:
     eventKey: str
     payload: dict[str, Any]
     expiresAt: datetime | None = None
+
+
+# An email to someone outside RollSync (a customer), sent at once: there are
+# no preferences or quiet hours to follow. dedupeKey names this one message.
+@dataclass(frozen=True)
+class ExternalEmail:
+    kind: str
+    template: str
+    subject: str
+    toAddress: str
+    dedupeKey: str
+    payload: dict[str, Any]
 
 
 # An urgent security message about one audited event.
@@ -88,6 +103,10 @@ class NotifyServiceInf(ABC):
     @abstractmethod
     async def queueSecurityAlert(self, recipient: Recipient, alert: SecurityAlert) -> None: ...
 
+    # False when the same message was already queued.
+    @abstractmethod
+    async def queueExternal(self, email: ExternalEmail) -> bool: ...
+
 
 class NotifyService(NotifyServiceInf):
     def __init__(self, deps: NotifyServiceDependencies) -> None:
@@ -104,7 +123,7 @@ class NotifyService(NotifyServiceInf):
             urgent=await self.prefs.isUrgent(notice.kind),
             saved=await self.prefs.choices(recipient.userId, notice.kind),
         )
-        sendAfter = None if choices.urgent else await self.quietHoursEnd()
+        sendAfter = None if choices.urgent else heldUntil(await self.quietHoursEnd(), notice)
         queued = 0
         for route in routesFor(recipient, choices):
             if route.channel not in self.liveChannels:
@@ -125,6 +144,20 @@ class NotifyService(NotifyServiceInf):
             payload=alert.details,
         )
         await self.queue(recipient, notice)
+
+    async def queueExternal(self, email: ExternalEmail) -> bool:
+        return await self.outbox.queue(
+            {
+                "kind": email.kind,
+                "channel": CHANNEL_EMAIL,
+                "template": email.template,
+                "to_user_id": None,
+                "to_address": email.toAddress,
+                "subject": email.subject,
+                "payload": email.payload,
+                "dedupe_key": email.dedupeKey,
+            }
+        )
 
     # When quiet hours end, if it is quiet hours now; otherwise None.
     async def quietHoursEnd(self) -> datetime | None:
@@ -170,6 +203,14 @@ def rowOf(recipient: Recipient, notice: Notice, route: Route) -> dict[str, Any]:
         ),
         "expires_at": notice.expiresAt,
     }
+
+
+# When a non-urgent notice may go: at the end of quiet hours (None: now), or
+# now when it would be useless by then.
+def heldUntil(quietEnd: datetime | None, notice: Notice) -> datetime | None:
+    if quietEnd is None or (notice.expiresAt is not None and notice.expiresAt <= quietEnd):
+        return None
+    return quietEnd
 
 
 # The end of the quiet window "HH:MM-HH:MM" (local time, may cross midnight)

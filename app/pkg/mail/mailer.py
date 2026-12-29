@@ -4,6 +4,14 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 
+# A file sent with a message (an offer's PDF).
+@dataclass(frozen=True)
+class EmailAttachment:
+    fileName: str
+    mediaType: str
+    content: bytes
+
+
 @dataclass(frozen=True)
 class EmailMessage:
     sender: str
@@ -11,6 +19,7 @@ class EmailMessage:
     subject: str
     text: str
     html: str
+    attachments: tuple[EmailAttachment, ...] = ()
 
 
 # The provider's id for an accepted message (None when it gives none).

@@ -4,16 +4,21 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
+from decimal import Decimal
 
-from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy import ColumnElement, Select, String, cast, func, select
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.constants.const_audit import AuditEntity
+from app.constants.const_prices import PRICE_ANY_SPEC, PRICE_LABEL_RATE
+from app.constants.const_specs import SPEC_MICRON_UNIT, SPEC_SEPARATOR, SPEC_WIDTH_UNIT
 from app.core.pagination import PageParams, PageResult
 from app.models.model_audit import AuditLog
+from app.models.model_dispatch import Dispatch
 from app.models.model_holds import Hold
 from app.models.model_inwards import Inward, Roll
 from app.models.model_masters import Customer, Supplier
+from app.models.model_offers import Offer, SpecPrice
 from app.models.model_users import LoginSession, User
 from app.repositories.base_repository import BaseRepository, containsPattern
 from app.schemas.schema_audit import AuditFilters
@@ -38,6 +43,32 @@ def namedBy(idColumn: InstrumentedAttribute[int], name: InstrumentedAttribute[st
     return lambda ids: select(idColumn, name).where(idColumn.in_(ids))
 
 
+# A price is named by its spec and rate ("BOPP 20 mic · ₹182.50/kg"), the
+# spec reading as specText writes it.
+def priceNames(ids: Collection[int]) -> Select[int, str]:
+    spec = func.concat_ws(
+        SPEC_SEPARATOR,
+        SpecPrice.film,
+        SpecPrice.treatment,
+        measured(SpecPrice.micron, SPEC_MICRON_UNIT),
+        measured(SpecPrice.widthMm, SPEC_WIDTH_UNIT),
+    )
+    before, after = PRICE_LABEL_RATE.split("{rate}")
+    label = func.concat(
+        func.coalesce(func.nullif(spec, ""), PRICE_ANY_SPEC),
+        before,
+        cast(SpecPrice.ratePerKg, String),
+        after,
+    )
+    return select(SpecPrice.id, label).where(SpecPrice.id.in_(ids))
+
+
+# "20 mic" (trailing zeros dropped); NULL when the field is "any" (|| keeps
+# NULL, which concat_ws then leaves out).
+def measured(column: InstrumentedAttribute[Decimal | None], unit: str) -> ColumnElement[str]:
+    return cast(func.trim_scale(column), String) + (SPEC_SEPARATOR + unit)
+
+
 # A sign-in is named by the person who signed in.
 def sessionNames(ids: Collection[int]) -> Select[int, str]:
     return (
@@ -55,6 +86,9 @@ LABEL_SOURCES: dict[str, LabelSource] = {
     AuditEntity.SUPPLIER: namedBy(Supplier.id, Supplier.name),
     AuditEntity.CUSTOMER: namedBy(Customer.id, Customer.name),
     AuditEntity.HOLD: namedBy(Hold.id, Hold.holdNo),
+    AuditEntity.DISPATCH: namedBy(Dispatch.id, Dispatch.dispatchNo),
+    AuditEntity.OFFER: namedBy(Offer.id, Offer.offerNo),
+    AuditEntity.PRICE: priceNames,
     AuditEntity.SESSION: sessionNames,
 }
 

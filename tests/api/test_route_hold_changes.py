@@ -4,6 +4,8 @@
 # on the same rolls or hold at the same moment.
 
 import asyncio
+import json
+from typing import Any
 
 import pytest
 from httpx import AsyncClient
@@ -29,6 +31,12 @@ async def stock(staffClient: AsyncClient, masters: dict[str, int], db: DbProbe) 
     return await rollIds(db)
 
 
+# The audit changes recorded for an action, oldest first.
+async def changesOf(db: DbProbe, action: str) -> list[Any]:
+    rows = await db.fetch("SELECT changes FROM audit_log WHERE action = $1 ORDER BY id", action)
+    return [json.loads(row["changes"]) for row in rows]
+
+
 async def testRollsCanBeAddedToAnActiveHold(
     staffClient: AsyncClient, customers: dict[str, int], stock: dict[str, int], db: DbProbe
 ) -> None:
@@ -43,6 +51,7 @@ async def testRollsCanBeAddedToAnActiveHold(
     stale = await addRolls(staffClient, made["id"], [stock["S 2"]], version=1)
     assert (stale.status_code, stale.json()["data"]) == (409, {"version": 2})
     assert await db.fetchval("SELECT status FROM rolls WHERE id = $1", stock["S 2"]) == "available"
+    assert await changesOf(db, "hold.add_rolls") == [{"rolls": {"old": 1, "new": 2}}]
 
 
 async def testReleasingSomeKeepsTheHoldAndReleasingTheRestClosesIt(
@@ -80,6 +89,10 @@ async def testReleasingSomeKeepsTheHoldAndReleasingTheRestClosesIt(
     page = await listHolds(staffClient, tab="closed")
     assert [(item["id"], item["rollCount"]) for item in page["items"]] == [(made["id"], 2)]
     assert (await listHolds(staffClient))["rollsOnHold"] == 0
+    assert await changesOf(db, "hold.release") == [
+        {"rolls": {"old": 2, "new": 1}},
+        {"status": {"old": "active", "new": "closed"}, "rolls": {"old": 1, "new": 0}},
+    ]
 
 
 async def testReleaseNeedsAReasonAndRollsFromTheHold(
@@ -155,6 +168,9 @@ async def testARollInAnExpiredHoldCanBeHeldAgainAtOnce(
     assert await db.fetchval("SELECT status FROM rolls WHERE id = $1", stock["S 2"]) == "available"
     audit = await db.fetchval("SELECT user_id FROM audit_log WHERE action = 'hold.expire'")
     assert audit is None
+    assert await changesOf(db, "hold.expire") == [
+        {"status": {"old": "active", "new": "closed"}, "rolls": {"old": 2, "new": 0}}
+    ]
     queued = await db.fetch("SELECT kind, template FROM notification_outbox")
     assert [(row["kind"], row["template"]) for row in queued] == [("hold_expired", "hold_expired")]
 

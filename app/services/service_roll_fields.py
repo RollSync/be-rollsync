@@ -205,13 +205,19 @@ class ScaleDifference:
 # The one rule receiving warns by and roll details show: the scale weighs film
 # and core, so against a net mill weight the core is added back.
 def scaleDifference(facts: ScaleFacts) -> ScaleDifference:
-    core = facts.coreKg or Decimal(0)
-    expected = facts.millKg + core if facts.basis == WeightBasis.NET else facts.millKg
+    expected = expectedScaleKg(facts.millKg, facts.coreKg, facts.basis)
     return ScaleDifference(
         expectedKg=expected,
         differenceKg=facts.scaleKg - expected,
         percent=percentOff(facts.scaleKg, expected),
     )
+
+
+# What the scale should read: the mill weight, plus the core (none counts as
+# 0) when the mill weighed the film only.
+def expectedScaleKg(millKg: Decimal, coreKg: Decimal | None, basis: WeightBasis) -> Decimal:
+    core = coreKg or Decimal(0)
+    return millKg + core if basis == WeightBasis.NET else millKg
 
 
 # How far actual is from expected, in % of expected, to PERCENT_PLACES.

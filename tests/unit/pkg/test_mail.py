@@ -11,9 +11,10 @@ from botocore.stub import Stubber
 from jinja2 import UndefinedError
 
 from app.pkg.mail.fake_mailer import FakeMailer
-from app.pkg.mail.mailer import EmailMessage, MailDeliveryError
-from app.pkg.mail.ses_mailer import SesMailer
-from app.pkg.mail.smtp_mailer import SmtpMailer, SmtpOptions, toMime
+from app.pkg.mail.mailer import EmailAttachment, EmailMessage, MailDeliveryError
+from app.pkg.mail.mime import toMime
+from app.pkg.mail.ses_mailer import SesMailer, requestOf
+from app.pkg.mail.smtp_mailer import SmtpMailer, SmtpOptions
 from app.pkg.templates.renderer import TemplateRenderer
 
 MESSAGE = EmailMessage(
@@ -123,3 +124,31 @@ def testRendererRefusesAMissingValue(tmp_path: Path) -> None:
     (tmp_path / "note.txt").write_text("Hello {{ name }}")
     with pytest.raises(UndefinedError):
         TemplateRenderer(tmp_path, {}).render("note.txt", {})
+
+
+ATTACHED = EmailMessage(
+    sender=MESSAGE.sender,
+    to=MESSAGE.to,
+    subject=MESSAGE.subject,
+    text=MESSAGE.text,
+    html=MESSAGE.html,
+    attachments=(EmailAttachment("OF-1.pdf", "application/pdf", b"%PDF-1.7 body"),),
+)
+
+
+def testAttachmentsFollowTheTextAndHtml() -> None:
+    mime = toMime(ATTACHED)
+    parts = list(mime.iter_parts())
+    assert parts[0].get_content_type() == "multipart/alternative"
+    attachment = parts[1]
+    assert (attachment.get_content_type(), attachment.get_filename()) == (
+        "application/pdf",
+        "OF-1.pdf",
+    )
+    assert attachment.get_content() == b"%PDF-1.7 body"
+
+
+def testSesSendsAMessageWithAttachmentsRaw() -> None:
+    assert "Simple" in requestOf(MESSAGE)["Content"]
+    raw = requestOf(ATTACHED)["Content"]["Raw"]["Data"]
+    assert b"OF-1.pdf" in raw

@@ -1,21 +1,17 @@
 # Builders for receiving stock. The worker's staleDrafts job builds the draft
 # service from the same builders, with its own session and file store.
 
-from dataclasses import dataclass
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.constants.const_files import BYTES_PER_MB, FILE_HEAD_BYTES, UPLOAD_CHUNK_BYTES
 from app.core.config import Settings
 from app.core.logs import getLogger
 from app.dependencies.deps_common import AppSettings, DbSession, getAuditService, getSettingsService
-from app.dependencies.deps_files import getFileStore
+from app.dependencies.deps_files import FileKit, KitDep, buildUploadService
 from app.dependencies.deps_masters import getFilmService, getSupplierService, getTreatmentService
-from app.pkg.files.file_inspector import FileInspector, InspectorLimits
-from app.pkg.files.file_store import FileStore
 from app.repositories.repo_inward_drafts import DraftRowRepository, InwardDraftRepository
 from app.repositories.repo_inward_rolls import InwardRollRepository
 from app.repositories.repo_inwards import InwardRepository
@@ -51,27 +47,6 @@ from app.services.service_inwards import (
     InwardServiceDependencies,
     InwardServiceInf,
 )
-from app.services.service_uploads import (
-    UploadService,
-    UploadServiceDependencies,
-    UploadServiceInf,
-)
-
-
-# What receiving needs besides the database session: the config and where files go.
-@dataclass(frozen=True)
-class ReceivingKit:
-    settings: Settings
-    fileStore: FileStore
-
-
-def getReceivingKit(
-    settings: AppSettings, fileStore: Annotated[FileStore, Depends(getFileStore)]
-) -> ReceivingKit:
-    return ReceivingKit(settings=settings, fileStore=fileStore)
-
-
-KitDep = Annotated[ReceivingKit, Depends(getReceivingKit)]
 
 
 def buildDraftReview(session: AsyncSession, settings: Settings) -> DraftReviewInf:
@@ -90,24 +65,7 @@ def buildDraftReview(session: AsyncSession, settings: Settings) -> DraftReviewIn
     )
 
 
-def buildUploadService(kit: ReceivingKit) -> UploadServiceInf:
-    maxMb = kit.settings.maxUploadMb
-    inspector = FileInspector(
-        InspectorLimits(
-            maxBytes=maxMb * BYTES_PER_MB, chunkBytes=UPLOAD_CHUNK_BYTES, headBytes=FILE_HEAD_BYTES
-        )
-    )
-    return UploadService(
-        UploadServiceDependencies(
-            fileStore=kit.fileStore,
-            inspector=inspector,
-            maxUploadMb=maxMb,
-            logger=getLogger("app.uploads"),
-        )
-    )
-
-
-def buildInwardDraftService(session: AsyncSession, kit: ReceivingKit) -> InwardDraftServiceInf:
+def buildInwardDraftService(session: AsyncSession, kit: FileKit) -> InwardDraftServiceInf:
     return InwardDraftService(
         InwardDraftServiceDependencies(
             session=session,

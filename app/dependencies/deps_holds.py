@@ -20,8 +20,10 @@ from app.dependencies.deps_common import (
 )
 from app.dependencies.deps_rolls import ManyIds
 from app.repositories.repo_alerts import AlertRepository
+from app.repositories.repo_hold_departures import HoldDepartureRepository
 from app.repositories.repo_holds import HoldRepository
 from app.repositories.repo_masters import CustomerRepository
+from app.repositories.repo_offers import OfferRepository
 from app.repositories.repo_rolls import RollRepository
 from app.repositories.repo_users import UserRepository
 from app.schemas.schema_holds import HoldFilters, HoldOrder
@@ -39,6 +41,7 @@ from app.services.service_hold_moves import HoldMoverDependencies, HoldRollMover
 from app.services.service_hold_notices import HoldNotices, HoldNoticesDependencies
 from app.services.service_hold_rules import HoldPolicy
 from app.services.service_holds import HoldService, HoldServiceDependencies, HoldServiceInf
+from app.services.service_offer_acceptance import OfferAcceptance
 from app.services.service_roll_state import RollStateMachine
 
 
@@ -47,6 +50,7 @@ def buildHoldService(session: AsyncSession, settings: Settings) -> HoldServiceIn
         HoldServiceDependencies(
             session=session,
             holds=HoldRepository(session),
+            departures=HoldDepartureRepository(session),
             rolls=RollRepository(session),
             settings=getSettingsService(session),
             policy=HoldPolicy(),
@@ -104,6 +108,7 @@ def getHoldChangeService(session: DbSession, settings: AppSettings) -> HoldChang
             audit=getAuditService(session),
             settings=getSettingsService(session),
             policy=HoldPolicy(),
+            acceptance=OfferAcceptance(OfferRepository(session), getAuditService(session)),
             zone=ZoneInfo(settings.timezone),
         )
     )

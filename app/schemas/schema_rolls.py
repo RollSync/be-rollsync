@@ -167,6 +167,13 @@ class RollEventHoldOut(ApiModel):
     customerName: str
 
 
+# The dispatch a dispatch or return event is about.
+class RollEventDispatchOut(ApiModel):
+    id: int
+    dispatchNo: str
+    customerName: str
+
+
 class RollEventOut(ApiModel):
     at: datetime
     kind: RollEventKind
@@ -176,6 +183,7 @@ class RollEventOut(ApiModel):
     changes: list[RollFieldChangeOut] | None
     by: PersonOut | None
     hold: RollEventHoldOut | None
+    dispatch: RollEventDispatchOut | None
 
 
 # A field the edit form shows: its label, how it is read (numbers right-aligned,
@@ -217,6 +225,15 @@ class RollScaleCheckOut(ApiModel):
     beyondLimit: bool
 
 
+# The dispatch a dispatched roll went out on.
+class RollDispatchOut(ApiModel):
+    id: int
+    dispatchNo: str
+    invoiceNo: str
+    dispatchDate: date
+    customer: NamedRefOut
+
+
 class RollDetailOut(ApiModel):
     id: int
     rollNo: str
@@ -244,6 +261,7 @@ class RollDetailOut(ApiModel):
     updatedAt: datetime
     inward: RollInwardOut
     hold: RollHoldOut | None
+    dispatch: RollDispatchOut | None
     # newest first
     history: list[RollEventOut]
     actions: RollActionsOut

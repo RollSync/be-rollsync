@@ -1,6 +1,8 @@
 # Turns any exception into an AppException. This is the only place that knows
 # about library exceptions (FastAPI, Starlette, Pydantic, SQLAlchemy, Postgres).
 
+from typing import Any
+
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy.exc import DataError, DBAPIError
@@ -16,6 +18,7 @@ from app.core.errors.http import (
     Unauthorized,
 )
 from app.core.errors.postgres import PostgresErrors
+from app.pkg.utils.text import pluralOf
 
 HTTP_STATUS_ERRORS: dict[int, type[AppException]] = {
     401: Unauthorized,
@@ -27,6 +30,31 @@ HTTP_STATUS_ERRORS: dict[int, type[AppException]] = {
 # A value the database can't hold: a number or id out of range, or a character
 # text can't store (NUL). The request sent it, so it is the client's to fix.
 BAD_VALUE_MESSAGE = "A value is out of range or has characters that aren't allowed"
+
+
+# Pydantic's error type for a ValueError raised by a validator.
+VALUE_ERROR_TYPE = "value_error"
+
+
+# Pydantic's decimal limits in plain words: the error type -> the limit in its
+# context and the message (one, many).
+DECIMAL_LIMIT_MESSAGES: dict[str, tuple[str, tuple[str, str]]] = {
+    "decimal_max_places": (
+        "decimal_places",
+        ("Use at most {count} decimal place", "Use at most {count} decimal places"),
+    ),
+    "decimal_max_digits": (
+        "max_digits",
+        ("Use at most {count} digit", "Use at most {count} digits"),
+    ),
+    "decimal_whole_digits": (
+        "whole_digits",
+        (
+            "Use at most {count} digit before the decimal point",
+            "Use at most {count} digits before the decimal point",
+        ),
+    ),
+}
 
 
 class ErrorMapper:
@@ -46,10 +74,20 @@ class ErrorMapper:
     # Request or model validation: list each bad field and why.
     def fromValidation(self, exc: RequestValidationError | PydanticValidationError) -> AppException:
         details = [
-            {"field": self.fieldPath(error["loc"]), "reason": error["msg"]}
+            {"field": self.fieldPath(error["loc"]), "reason": self.reasonOf(error)}
             for error in exc.errors()
         ]
         return ValidationError(data={"errors": details})
+
+    # A validator's own message as written ("Enter a valid email address"),
+    # without Pydantic's "Value error, " in front; Pydantic's text otherwise.
+    def reasonOf(self, error: Any) -> str:
+        if error["type"] == VALUE_ERROR_TYPE:
+            return str(error["ctx"]["error"])
+        if error["type"] in DECIMAL_LIMIT_MESSAGES:
+            limit, forms = DECIMAL_LIMIT_MESSAGES[error["type"]]
+            return pluralOf(int(error["ctx"][limit]), forms)
+        return str(error["msg"])
 
     # Errors FastAPI raises itself, such as an unknown path or method.
     def fromHttp(self, exc: HTTPException) -> AppException:

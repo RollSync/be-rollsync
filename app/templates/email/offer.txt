@@ -1,0 +1,11 @@
+Dear {{ customer }},
+
+Please find attached our offer {{ offerNo }} for {{ rolls }}.
+
+Grand total: ₹{{ grandTotal }}
+Valid until: {{ validUntil }}
+
+To confirm, reply to us{% if companyEmail %} at {{ companyEmail }}{% endif %}{% if companyPhone %} or call {{ companyPhone }}{% endif %}.
+
+Regards,
+{{ company }}

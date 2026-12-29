@@ -4,7 +4,7 @@
 # rules, hold details' actions and the changes all ask the same policy.
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 
 from app.constants.const_holds import (
     HOLD_CLOSED,
@@ -22,7 +22,7 @@ from app.core.auth import AuthContext
 from app.core.errors.domain import ValidationError
 from app.core.permissions import Permission
 from app.models.model_holds import Hold
-from app.pkg.utils.time import nowUtc
+from app.pkg.utils.time import nowUtc, startOfDay
 from app.schemas.schema_holds import HoldActionsOut, HoldRulesOut
 from app.services.service_settings import SettingsServiceInf
 
@@ -40,8 +40,7 @@ class HoldClock:
 
     # When today ends in the business time zone.
     def endOfToday(self) -> datetime:
-        tomorrow = self.today() + timedelta(days=1)
-        return datetime.combine(tomorrow, time.min, tzinfo=self.zone)
+        return startOfDay(self.today() + timedelta(days=1), self.zone)
 
     def defaultExpiry(self) -> datetime:
         return self.now + timedelta(days=self.defaultDays)

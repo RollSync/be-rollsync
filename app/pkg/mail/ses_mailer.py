@@ -7,6 +7,7 @@ from typing import Any
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.pkg.mail.mailer import EmailMessage, MailDeliveryError, Mailer, MailReceipt
+from app.pkg.mail.mime import toMime
 
 # SES error codes that retrying can't fix.
 PERMANENT_ERROR_CODES = frozenset(
@@ -39,7 +40,14 @@ class SesMailer(Mailer):
         return MailReceipt(providerMessageId=answer.get("MessageId"))
 
 
+# A simple message, or the raw MIME when it carries attachments.
 def requestOf(message: EmailMessage) -> dict[str, Any]:
+    if message.attachments:
+        return {
+            "FromEmailAddress": message.sender,
+            "Destination": {"ToAddresses": [message.to]},
+            "Content": {"Raw": {"Data": toMime(message).as_bytes()}},
+        }
     return {
         "FromEmailAddress": message.sender,
         "Destination": {"ToAddresses": [message.to]},

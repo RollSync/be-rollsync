@@ -1,9 +1,10 @@
 # Moving rolls into and out of a hold: the rolls are locked in id order, each
 # moves through RollStateMachine (so its status changes only there), gets its
 # movement row naming the hold, and its version bumps (an open edit form is
-# then stale). Used by hold changes and by the expiry job.
+# then stale). Used by hold changes, the expiry job and dispatch (whose rolls
+# leave their holds as dispatched).
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
@@ -54,6 +55,13 @@ class RollsOut:
     at: datetime
 
 
+# Rolls leaving their holds because they were dispatched: roll id -> hold id.
+@dataclass(frozen=True)
+class HandOver:
+    holdOf: Mapping[int, int]
+    at: datetime
+
+
 # Why one roll can't be held.
 @dataclass(frozen=True)
 class RollRefusal:
@@ -99,6 +107,34 @@ class HoldRollMover:
         )
         await self.holds.releaseItems(release)
         return rolls
+
+    # The holds, locked in id order (holds are locked before their rolls).
+    async def lockHolds(self, holdIds: Iterable[int]) -> list[Hold]:
+        locked = [await self.holds.get(holdId, forUpdate=True) for holdId in sorted(set(holdIds))]
+        return [hold for hold in locked if hold is not None]
+
+    # Close each dispatched roll's hold item (reason dispatched); a hold left
+    # with no rolls closes. The rolls' status is the dispatch's to move, and
+    # their holds must already be locked. Returns the holds that closed.
+    async def handOver(self, request: HandOver) -> list[Hold]:
+        byHold: dict[int, list[int]] = {}
+        for rollId, holdId in request.holdOf.items():
+            byHold.setdefault(holdId, []).append(rollId)
+        closed = []
+        for hold in await self.lockHolds(byHold):
+            release = ItemRelease(
+                holdId=hold.id,
+                rollIds=tuple(sorted(byHold[hold.id])),
+                reason=HoldItemRelease.DISPATCHED,
+                at=request.at,
+            )
+            await self.holds.releaseItems(release)
+            if await self.holds.openRollIds(hold.id):
+                hold.version += 1
+            else:
+                self.closeHold(hold, HoldCloseReason.DISPATCHED, request.at)
+                closed.append(hold)
+        return closed
 
     # Close the hold (no rolls left in it).
     def closeHold(self, hold: Hold, reason: HoldCloseReason, at: datetime) -> None:

@@ -32,6 +32,8 @@ class MovementType(StrEnum):
     HOLD = "hold"
     RELEASE = "release"
     EXPIRE = "expire"
+    DISPATCH = "dispatch"
+    RETURN = "return"
     WRITE_OFF = "write_off"
     RESTORE = "restore"
 
@@ -51,6 +53,7 @@ class WeightBasis(StrEnum):
 # Where a scale weight was taken.
 class WeighStage(StrEnum):
     RECEIPT = "receipt"
+    PACKING = "packing"
 
 
 # A status move: the statuses a roll may leave from, where it lands, and what
@@ -78,6 +81,16 @@ ROLL_TRANSITIONS = MappingProxyType(
             frozenset({RollStatus.ON_HOLD}),
             RollStatus.AVAILABLE,
             "Only a roll on hold can be released",
+        ),
+        MovementType.DISPATCH: Transition(
+            frozenset({RollStatus.AVAILABLE, RollStatus.ON_HOLD}),
+            RollStatus.DISPATCHED,
+            "Only an available roll or one on hold can be dispatched",
+        ),
+        MovementType.RETURN: Transition(
+            frozenset({RollStatus.DISPATCHED}),
+            RollStatus.AVAILABLE,
+            "Only a dispatched roll can come back",
         ),
         MovementType.WRITE_OFF: Transition(
             frozenset({RollStatus.AVAILABLE, RollStatus.MISSING}),
@@ -135,6 +148,8 @@ class RollEventKind(StrEnum):
     HOLD = "hold"
     RELEASE = "release"
     EXPIRE = "expire"
+    DISPATCH = "dispatch"
+    RETURN = "return"
     WRITE_OFF = "write_off"
     RESTORE = "restore"
     EDIT = "edit"
@@ -155,7 +170,6 @@ FILTER_NONE_VALUE = ""
 
 ROLL_NOT_FOUND = "Roll not found"
 ROLL_NUMBER_NOT_FOUND = "No roll has this number"
-DATES_REVERSED = "Must be on or after the start date"
 EXPORT_TOO_MANY_ROWS = (
     "{count} rolls match, more than a download can hold ({maxRows}). Narrow the filters"
 )

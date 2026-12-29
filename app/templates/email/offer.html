@@ -1,0 +1,13 @@
+{% extends "email/_layout.html" %}
+{% block brand %}{{ company }}{% endblock %}
+{% block body %}
+<p style="margin:0 0 12px;">Dear {{ customer }},</p>
+<p style="margin:0 0 12px;">Please find attached our offer <strong>{{ offerNo }}</strong> for {{ rolls }}.</p>
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;font-size:14px;">
+<tr><td style="padding:2px 16px 2px 0;color:#5b636d;">Grand total</td><td>₹{{ grandTotal }}</td></tr>
+<tr><td style="padding:2px 16px 2px 0;color:#5b636d;">Valid until</td><td>{{ validUntil }}</td></tr>
+</table>
+<p style="margin:0;">To confirm, reply to us{% if companyEmail %} at <a href="mailto:{{ companyEmail }}" style="color:#1d5fd1;">{{ companyEmail }}</a>{% endif %}{% if companyPhone %} or call {{ companyPhone }}{% endif %}.</p>
+<p style="margin:16px 0 0;">Regards,<br>{{ company }}</p>
+{% endblock %}
+{% block footer %}Sent by {{ company }}{% if companyEmail %} · {{ companyEmail }}{% endif %}{% endblock %}

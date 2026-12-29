@@ -16,11 +16,12 @@ from sqlalchemy.orm import aliased
 
 from app.constants.const_holds import HoldItemRelease, HoldSort, HoldStatus, HoldTab
 from app.constants.const_notify import ALERT_OPEN, HOLD_SUBJECT_PREFIX, KIND_HOLD_EXPIRING
-from app.constants.const_rolls import MovementType, SortOrder
+from app.constants.const_rolls import SortOrder
 from app.models.model_holds import Hold, HoldItem
-from app.models.model_inwards import Roll, RollMovement
+from app.models.model_inwards import Roll
 from app.models.model_masters import Customer
 from app.models.model_notify import Alert
+from app.models.model_offers import Offer
 from app.models.model_users import User
 from app.repositories.base_repository import AnySelect, BaseRepository, containsPattern
 from app.schemas.schema_holds import HoldFilters, HoldOrder, HoldPageQuery
@@ -45,6 +46,8 @@ class HoldRow:
     expiryChangedByName: str | None
     rollCount: int
     totalKg: Decimal
+    # the offer it was made from
+    offerNo: str | None
 
 
 @dataclass(frozen=True)
@@ -66,14 +69,6 @@ class HoldFacets:
     creators: list[tuple[int, str]]
 
 
-# A roll that left a hold, with who released it (None = the system).
-@dataclass(frozen=True)
-class ReleaseRow:
-    movement: RollMovement
-    rollNo: str
-    userName: str | None
-
-
 # The open hold a roll is in, named for a refusal.
 @dataclass(frozen=True)
 class HolderRow:
@@ -81,6 +76,7 @@ class HolderRow:
     holdId: int
     holdNo: str
     customerName: str
+    customerId: int
 
 
 # Open items of one hold to close, why, and when.
@@ -122,9 +118,6 @@ class HoldRepositoryInf(ABC):
 
     @abstractmethod
     async def openRollIds(self, holdId: int) -> list[int]: ...
-
-    @abstractmethod
-    async def releases(self, holdId: int, limit: int) -> list[ReleaseRow]: ...
 
     @abstractmethod
     async def holders(self, rollIds: Sequence[int]) -> dict[int, HolderRow]: ...
@@ -240,24 +233,10 @@ class HoldRepository(BaseRepository[Hold], HoldRepositoryInf):
         return list(await self.session.scalars(statement))
 
     # Releases and expiries of the hold's rolls, newest first.
-    async def releases(self, holdId: int, limit: int) -> list[ReleaseRow]:
-        statement = (
-            select(RollMovement, Roll.rollNo, User.fullName)
-            .join(Roll, Roll.id == RollMovement.rollId)
-            .outerjoin(User, User.id == RollMovement.userId)
-            .where(
-                RollMovement.holdId == holdId,
-                RollMovement.type.in_([MovementType.RELEASE, MovementType.EXPIRE]),
-            )
-            .order_by(RollMovement.at.desc(), RollMovement.id.desc())
-            .limit(limit)
-        )
-        return [ReleaseRow(*found) for found in await self.session.execute(statement)]
-
     # roll id -> the open hold it is in, for the rolls that are in one.
     async def holders(self, rollIds: Sequence[int]) -> dict[int, HolderRow]:
         statement = (
-            select(HoldItem.rollId, Hold.id, Hold.holdNo, Customer.name)
+            select(HoldItem.rollId, Hold.id, Hold.holdNo, Customer.name, Hold.customerId)
             .join(Hold, Hold.id == HoldItem.holdId)
             .join(Customer, Customer.id == Hold.customerId)
             .where(HoldItem.rollId.in_(rollIds), HoldItem.releasedAt.is_(None))
@@ -420,10 +399,12 @@ def rowSelect() -> AnySelect:
             changer.fullName,
             stats.c.rolls,
             stats.c.kg,
+            Offer.offerNo,
         )
         .join(Customer, Customer.id == Hold.customerId)
         .join(creator, creator.id == Hold.createdBy)
         .outerjoin(changer, changer.id == Hold.expiryChangedBy)
+        .outerjoin(Offer, Offer.id == Hold.offerId)
         .join(stats, true())
     )
 

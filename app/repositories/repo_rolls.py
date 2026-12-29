@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import aliased
 
+from app.models.model_dispatch import Dispatch
 from app.models.model_holds import Hold, HoldItem
 from app.models.model_inwards import Inward, Roll, RollMovement
 from app.models.model_masters import Customer, Supplier
@@ -71,13 +72,16 @@ class StatusTotal:
     kg: Decimal
 
 
-# A status move, who made it, and the hold it was about (hold, release, expire).
+# A status move, who made it, the hold it was about (hold, release, expire)
+# and the dispatch (dispatch, return) with its customer.
 @dataclass(frozen=True)
 class MovementRow:
     movement: RollMovement
     userName: str | None
     holdNo: str | None
     customerName: str | None
+    dispatchNo: str | None
+    dispatchCustomerName: str | None
 
 
 # The values each filter dropdown can offer.
@@ -290,11 +294,21 @@ class RollRepository(BaseRepository[Roll], RollRepositoryInf):
 
     # Newest first.
     async def movements(self, rollId: int, limit: int) -> list[MovementRow]:
+        buyer = aliased(Customer)
         statement = (
-            select(RollMovement, User.fullName, Hold.holdNo, Customer.name)
+            select(
+                RollMovement,
+                User.fullName,
+                Hold.holdNo,
+                Customer.name,
+                Dispatch.dispatchNo,
+                buyer.name,
+            )
             .outerjoin(User, User.id == RollMovement.userId)
             .outerjoin(Hold, Hold.id == RollMovement.holdId)
             .outerjoin(Customer, Customer.id == Hold.customerId)
+            .outerjoin(Dispatch, Dispatch.id == RollMovement.dispatchId)
+            .outerjoin(buyer, buyer.id == Dispatch.customerId)
             .where(RollMovement.rollId == rollId)
             .order_by(RollMovement.at.desc(), RollMovement.id.desc())
             .limit(limit)

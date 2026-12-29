@@ -1,7 +1,8 @@
 # Writes a one-sheet .xlsx a row at a time with openpyxl's write-only mode:
 # rows go to a temporary file as they are added, so memory stays flat however
-# many rows there are. The header row is bold and stays in view. Every call
-# blocks (it writes to disk): run it on a worker thread.
+# many rows there are. A sheet may open with label/value lines (an invoice's
+# details) and a blank line; the header row below them is bold and stays in
+# view. Every call blocks (it writes to disk): run it on a worker thread.
 
 import io
 from collections.abc import Buffer, Iterable, Sequence
@@ -15,9 +16,6 @@ from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
-# The first cell below the header: everything above it stays in view.
-FROZEN_BELOW_HEADER = "A2"
-
 # What a cell may hold.
 type CellValue = str | int | Decimal | date | datetime | None
 
@@ -29,19 +27,27 @@ class SheetColumn:
     width: int
 
 
+# The sheet's title, its columns, and the label/value lines above the header.
 @dataclass(frozen=True)
 class SheetLayout:
     title: str
     columns: tuple[SheetColumn, ...]
+    preamble: tuple[tuple[str, CellValue], ...] = ()
 
 
 class XlsxWriter:
     def __init__(self, layout: SheetLayout) -> None:
         self.workbook = Workbook(write_only=True)
         self.sheet = self.workbook.create_sheet(layout.title)
-        self.sheet.freeze_panes = FROZEN_BELOW_HEADER
+        # a blank line separates the preamble from the header
+        headerRow = len(layout.preamble) + 2 if layout.preamble else 1
+        self.sheet.freeze_panes = f"A{headerRow + 1}"
         for index, column in enumerate(layout.columns, start=1):
             self.sheet.column_dimensions[get_column_letter(index)].width = column.width
+        for label, value in layout.preamble:
+            self.sheet.append([self.boldCell(label), value])
+        if layout.preamble:
+            self.sheet.append([])
         self.sheet.append([self.boldCell(column.header) for column in layout.columns])
 
     def addRows(self, rows: Iterable[Sequence[CellValue]]) -> None:

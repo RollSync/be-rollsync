@@ -20,6 +20,7 @@ from app.constants.const_files import (
     FILE_NAME_MAX_LENGTH,
     FILE_NOT_STORED,
     FILE_READ_FAILED,
+    FILE_SIGNATURES,
     NUL_BYTE,
     STORAGE_KEY_FORMAT,
     STORAGE_TOKEN_BYTES,
@@ -27,7 +28,6 @@ from app.constants.const_files import (
     UPLOAD_NOT_MATCHING,
     UPLOAD_STORE_FAILED,
     UPLOAD_WRONG_TYPE,
-    XLSX_SIGNATURE,
     FileType,
 )
 from app.core.errors.domain import ResourceNotFound, ValidationError
@@ -36,6 +36,7 @@ from app.core.logs import AppLogger
 from app.core.response.factory import FileStream
 from app.pkg.files.file_inspector import FileInspector, FileTooBig
 from app.pkg.files.file_store import FileNotStored, FileStore, FileStoreError
+from app.pkg.utils.text import orList
 from app.pkg.utils.time import nowUtc
 
 # Path separators of any system and control characters, dropped from a file name.
@@ -95,6 +96,9 @@ class UploadServiceInf(ABC):
 
     @abstractmethod
     async def open(self, download: StoredDownload) -> FileStream: ...
+
+    @abstractmethod
+    async def readSmall(self, key: str) -> bytes | None: ...
 
 
 class UploadService(UploadServiceInf):
@@ -160,6 +164,18 @@ class UploadService(UploadServiceInf):
         mediaType = FILE_MEDIA_TYPES.get(suffix, DEFAULT_MEDIA_TYPE)
         return FileStream(chunks=stored.chunks(), fileName=download.fileName, mediaType=mediaType)
 
+    # A small stored file (a logo) read whole, or None when it isn't stored.
+    # Raises ServiceUnavailable when storage fails.
+    async def readSmall(self, key: str) -> bytes | None:
+        try:
+            stored = await self.fileStore.open(key)
+        except FileNotStored:
+            return None
+        except FileStoreError as err:
+            self.logger.error("file store failed", key=key, error=str(err))
+            raise ServiceUnavailable(FILE_READ_FAILED) from err
+        return b"".join([chunk async for chunk in stored.chunks()])
+
 
 # A problem with the uploaded file itself, reported against the file field
 # so the screen shows it under the file.
@@ -174,14 +190,16 @@ def fileTypeOf(name: str | None, accepted: Collection[FileType]) -> FileType:
     for fileType in accepted:
         if fileType.value == extension:
             return fileType
-    choices = " or ".join(fileType.value for fileType in accepted)
+    choices = orList([fileType.value for fileType in accepted])
     raise fileProblem(UPLOAD_WRONG_TYPE.format(fileTypes=choices))
 
 
-# An .xlsx starts like every zip file; a CSV file has no NUL bytes.
+# A file starts with its kind's signature (an .xlsx like every zip file); a
+# CSV file has no NUL bytes.
 def contentMatches(fileType: FileType, head: bytes) -> bool:
-    if fileType == FileType.XLSX:
-        return head.startswith(XLSX_SIGNATURE)
+    signature = FILE_SIGNATURES.get(fileType)
+    if signature is not None:
+        return head.startswith(signature)
     return NUL_BYTE not in head
 
 

@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, tzinfo
+from datetime import UTC, date, datetime, time, tzinfo
 
 RFC3339_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -22,3 +22,8 @@ def formatRfc3339(value: datetime) -> str:
 # Today's date where the business is (the TIMEZONE setting's zone).
 def todayIn(zone: tzinfo) -> date:
     return datetime.now(zone).date()
+
+
+# When the day starts in the zone (local midnight, timezone-aware).
+def startOfDay(day: date, zone: tzinfo) -> datetime:
+    return datetime.combine(day, time.min, tzinfo=zone)

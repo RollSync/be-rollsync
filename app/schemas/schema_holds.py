@@ -119,7 +119,17 @@ class HoldFilterOptionsOut(ApiModel):
     creators: list[PersonOut]
 
 
-# A roll that left the hold: released by hand (with who and why) or expired.
+# The dispatch a roll left a hold on: its number, who bought the roll (another
+# customer when an admin overrode the hold) and the weight it went at.
+class HoldRollDispatchOut(ApiModel):
+    id: int
+    dispatchNo: str
+    customerName: str
+    weightKg: Decimal
+
+
+# A roll that left the hold: released by hand (with who and why), expired, or
+# dispatched (with the dispatch).
 class HoldReleasedRollOut(ApiModel):
     rollId: int
     rollNo: str
@@ -127,6 +137,13 @@ class HoldReleasedRollOut(ApiModel):
     kind: MovementType
     by: PersonOut | None
     reason: str | None
+    dispatch: HoldRollDispatchOut | None
+
+
+# The offer a hold was made from.
+class HoldOfferOut(ApiModel):
+    id: int
+    offerNo: str
 
 
 class HoldActionsOut(ApiModel):
@@ -153,6 +170,7 @@ class HoldDetailOut(ApiModel):
     createdAt: datetime
     closedAt: datetime | None
     closeReason: HoldCloseReason | None
+    offer: HoldOfferOut | None
     version: int
     rollCount: int
     totalKg: Decimal
@@ -162,10 +180,12 @@ class HoldDetailOut(ApiModel):
 
 
 # Hold rolls for a customer. clientRequestId makes a retry return the same
-# hold. expiresAt None = no expiry (admins only).
+# hold. expiresAt None = no expiry (admins only). offerId: the issued offer
+# the customer accepted (the rolls must be on it); the offer becomes accepted.
 class HoldCreateIn(ApiModel):
     clientRequestId: UUID
     customerId: int
+    offerId: Annotated[int, Field(gt=0)] | None = None
     rollIds: RollIds
     expiresAt: AwareDatetime | None
     targetDispatchDate: date | None = None

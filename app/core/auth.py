@@ -56,6 +56,10 @@ class Actor:
     ip: str | None
 
 
+# Scheduled jobs act as the system.
+SYSTEM_ACTOR = Actor(userId=None, ip=None)
+
+
 # The facts about a session and its user that decide its stage.
 @dataclass(frozen=True)
 class StageFacts:

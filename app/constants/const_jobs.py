@@ -21,3 +21,6 @@ JOB_HOLD_EXPIRY = "holdExpiry"
 HOLD_EXPIRY_INTERVAL_MINUTES = 1
 JOB_HOLD_WARNINGS = "holdWarnings"
 HOLD_WARNINGS_INTERVAL_MINUTES = 5
+# Offers past their last valid day are marked expired every hour.
+JOB_OFFER_EXPIRY = "offerExpiry"
+OFFER_EXPIRY_INTERVAL_MINUTES = 60

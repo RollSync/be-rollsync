@@ -8,8 +8,8 @@ from httpx import AsyncClient
 
 from app.core.config import Settings
 from app.core.database import Database
-from app.dependencies.deps_files import buildFileStore
-from app.dependencies.deps_inwards import ReceivingKit, buildInwardDraftService
+from app.dependencies.deps_files import FileKit, buildFileStore
+from app.dependencies.deps_inwards import buildInwardDraftService
 from tests.api.test_route_inwards import API, GOOD_ROWS, csvOf, draftOf, storedFiles, upload
 from tests.support.accounts import DbProbe
 
@@ -99,7 +99,7 @@ async def testStaleDraftsAreRemovedWithTheirFiles(
         cutOff["id"],
     )
     assert len(storedFiles(settings)) == 3
-    kit = ReceivingKit(settings=settings, fileStore=buildFileStore(settings))
+    kit = FileKit(settings=settings, fileStore=buildFileStore(settings))
     async with database.sessionFactory() as session:
         removed = await buildInwardDraftService(session, kit).removeStaleDrafts()
     assert removed == 2

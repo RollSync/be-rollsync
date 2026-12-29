@@ -8,6 +8,7 @@ KIND_SECURITY = "security"
 KIND_TEST = "test"
 KIND_HOLD_EXPIRING = "hold_expiring"
 KIND_HOLD_EXPIRED = "hold_expired"
+KIND_OFFER = "offer"
 
 # Kinds that only concern admins (approvals, swaps, overrides, integrity):
 # other roles don't see them on My email alerts.
@@ -15,7 +16,7 @@ ADMIN_ONLY_KINDS = frozenset(
     {"dispatch_review", "integrity", "override_used", "recon_waiting", "count_waiting"}
 )
 # Kinds nobody chooses: offer emails go to customers, test emails are asked for.
-UNCHOOSABLE_KINDS = frozenset({"offer", KIND_TEST})
+UNCHOOSABLE_KINDS = frozenset({KIND_OFFER, KIND_TEST})
 
 # Channels a message can go out on (notification_outbox.channel). WhatsApp has
 # a slot in the schema; its sender is added when it is built.
@@ -28,6 +29,7 @@ TEMPLATE_MFA_RESET = "security_mfa_reset"
 TEMPLATE_TEST = "test_email"
 TEMPLATE_HOLD_EXPIRING = "hold_expiring"
 TEMPLATE_HOLD_EXPIRED = "hold_expired"
+TEMPLATE_OFFER = "offer"
 
 # Subject of the email a user gets when their account signs in from a new
 # browser or network (system design §11).
@@ -39,6 +41,9 @@ SUBJECT_TEST = "Test email from RollSync"
 # Subjects of the hold alerts, sent to whoever made the hold.
 SUBJECT_HOLD_EXPIRING = "Hold {holdNo} for {customer} ends soon"
 SUBJECT_HOLD_EXPIRED = "Hold {holdNo} for {customer} expired"
+SUBJECT_OFFER = "Offer {offerNo} from {company}"
+# One offer email per offer, address and send.
+OFFER_EVENT_KEY_FORMAT = "offer:{offerId}:{to}:{sentAt}"
 
 # Event key of a security message: one per audit entry.
 SECURITY_EVENT_KEY_FORMAT = "security:{auditId}"
