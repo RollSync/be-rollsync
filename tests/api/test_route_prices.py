@@ -70,7 +70,7 @@ async def testTheAuditLogNamesAPriceBySpecAndRate(
     entries = (await adminClient.get("/api/v1/audit?entityType=price")).json()["data"]["items"]
     assert [entry["entityLabel"] for entry in entries] == [
         "Any film · ₹150.00/kg",
-        "BOPP Corona 20 mic 1000 mm · ₹182.50/kg",
+        "BOPP · Corona · 20 mic · 1,000 mm · ₹182.50/kg",
     ]
     unknown = await addPrice(adminClient, film="Nylon")
     assert "film" in fieldErrors(unknown)

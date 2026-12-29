@@ -24,3 +24,7 @@ HOLD_WARNINGS_INTERVAL_MINUTES = 5
 # Offers past their last valid day are marked expired every hour.
 JOB_OFFER_EXPIRY = "offerExpiry"
 OFFER_EXPIRY_INTERVAL_MINUTES = 60
+# Open loading lists nobody touched for load_abandon_hours are abandoned
+# every 15 minutes.
+JOB_LOAD_ABANDON = "loadAbandon"
+LOAD_ABANDON_INTERVAL_MINUTES = 15

@@ -1,0 +1,7 @@
+Stock count {{ countNo }} ({{ scope }}) is closed and waiting for approval: {{ matched }} matched, {% if problems == 1 %}1 roll needs{% else %}{{ problems }} rolls need{% endif %} a decision.
+
+Stock doesn't change until an admin approves the count:
+{{ appUrl }}/stock-count/{{ countId }}
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

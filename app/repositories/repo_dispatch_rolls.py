@@ -1,6 +1,7 @@
 # Dispatches as rolls see them: the live dispatch a roll went out on, the
-# customer's held rolls of the same spec left off a dispatch, and every roll of
-# the history list streamed for the export.
+# customer's held rolls of the same spec left off a dispatch, the active
+# loading lists rolls are on the truck of, and every roll of the history list
+# streamed for the export.
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Sequence
@@ -16,6 +17,7 @@ from app.constants.const_holds import HoldStatus
 from app.models.model_dispatch import Dispatch, DispatchItem
 from app.models.model_holds import Hold, HoldItem
 from app.models.model_inwards import Roll
+from app.models.model_loads import DispatchLoad, DispatchLoadScan
 from app.models.model_masters import Customer
 from app.repositories.base_repository import BaseRepository
 from app.repositories.repo_dispatch import listConditions
@@ -81,6 +83,9 @@ class DispatchRollRepositoryInf(ABC):
     async def leftOnHold(self, customerId: int, rollIds: Sequence[int]) -> list[LeftOnHoldRow]: ...
 
     @abstractmethod
+    async def onLoads(self, rollIds: Sequence[int], exceptLoadId: int | None) -> dict[int, str]: ...
+
+    @abstractmethod
     def exportRows(
         self, query: DispatchExportQuery
     ) -> AsyncIterator[Sequence[DispatchExportRow]]: ...
@@ -141,6 +146,25 @@ class DispatchRollRepository(BaseRepository[Roll], DispatchRollRepositoryInf):
             .order_by(Hold.id, Roll.rollNoKey, Roll.id)
         )
         return [LeftOnHoldRow(*found) for found in await self.session.execute(statement)]
+
+    # The active loading lists (other than exceptLoadId) these rolls are on the
+    # truck of: roll id -> list number.
+    async def onLoads(self, rollIds: Sequence[int], exceptLoadId: int | None) -> dict[int, str]:
+        statement = (
+            select(DispatchLoadScan.rollId, DispatchLoad.loadNo)
+            .join(DispatchLoad, DispatchLoad.id == DispatchLoadScan.loadId)
+            .where(
+                DispatchLoadScan.rollId.in_(rollIds),
+                DispatchLoadScan.onLoad.is_(True),
+                DispatchLoadScan.loadActive.is_(True),
+                DispatchLoadScan.removedAt.is_(None),
+            )
+        )
+        if exceptLoadId is not None:
+            statement = statement.where(DispatchLoadScan.loadId != exceptLoadId)
+        return {
+            rollId: loadNo for rollId, loadNo in await self.session.execute(statement) if rollId
+        }
 
     # Every roll of every matching dispatch, newest dispatch first, a batch at
     # a time from a server-side cursor.

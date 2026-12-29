@@ -36,6 +36,8 @@ class MovementType(StrEnum):
     RETURN = "return"
     WRITE_OFF = "write_off"
     RESTORE = "restore"
+    MARK_MISSING = "mark_missing"
+    FOUND = "found"
 
 
 # Who numbered a roll: the mill (its printed number) or RollSync ("RS 000123").
@@ -102,6 +104,16 @@ ROLL_TRANSITIONS = MappingProxyType(
             RollStatus.AVAILABLE,
             "Only a written-off roll can be restored",
         ),
+        MovementType.MARK_MISSING: Transition(
+            frozenset({RollStatus.AVAILABLE, RollStatus.ON_HOLD}),
+            RollStatus.MISSING,
+            "Only an available roll or one on hold can be marked missing",
+        ),
+        MovementType.FOUND: Transition(
+            frozenset({RollStatus.MISSING}),
+            RollStatus.AVAILABLE,
+            "Only a missing roll can be marked found",
+        ),
     }
 )
 
@@ -152,6 +164,8 @@ class RollEventKind(StrEnum):
     RETURN = "return"
     WRITE_OFF = "write_off"
     RESTORE = "restore"
+    MARK_MISSING = "mark_missing"
+    FOUND = "found"
     EDIT = "edit"
 
 

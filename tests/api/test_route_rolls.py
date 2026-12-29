@@ -238,6 +238,7 @@ async def testDetailsShowTheDeliveryHistoryAndWhatTheCallerMayDo(
         "edit": None,
         "writeOff": False,
         "restore": False,
+        "found": False,
         "hold": False,
         "printLabel": False,
     }

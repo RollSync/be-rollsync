@@ -19,6 +19,18 @@ class DispatchProblem(StrEnum):
     NOT_AVAILABLE = "not_available"
 
 
+# What an admin decided about a swap: the held roll goes back to stock
+# (confirm), was on the truck too and joins the dispatch (both_went), or is
+# missing until found or written off (investigate).
+class SwapResolution(StrEnum):
+    CONFIRM = "confirm"
+    BOTH_WENT = "both_went"
+    INVESTIGATE = "investigate"
+
+
+# Where a swap was made (dispatch_swaps.source): only loading lists make them today.
+SWAP_SOURCE_SCAN = "scan"
+
 # Rolls on one dispatch.
 DISPATCH_MAX_ROLLS = 500
 # GST rule 46(b): up to 16 letters, digits, "/" or "-" (the table checks it too).
@@ -42,6 +54,17 @@ DISPATCH_NEEDS_SCAN = "Dispatches are made by scanning a loading list (see Setti
 DISPATCH_OVERRIDE_REASON_REQUIRED = "Say why these rolls go to another customer"
 DISPATCH_ALREADY_CANCELLED = "This dispatch is already cancelled"
 DISPATCH_RETURN_ALL = "To take back every roll, cancel the dispatch instead"
+DISPATCH_REVIEW_FIRST = "Decide the swaps on this dispatch first"
+SWAP_NOT_FOUND = "Swap not found on this dispatch"
+SWAP_ALREADY_RESOLVED = "This swap is already decided"
+SWAP_HELD_ROLL_MOVED = "{rollNo} is {status} now, so it can't be {action}"
+SWAP_ACTIONS = MappingProxyType(
+    {
+        SwapResolution.BOTH_WENT: "added to this dispatch",
+        SwapResolution.INVESTIGATE: "marked missing",
+    }
+)
+ROLL_ON_LOAD = "On loading list {loadNo}"
 # (one, several)
 DISPATCH_ROLLS_NOT_ON_IT = (
     "1 of these rolls isn't on this dispatch",
@@ -70,6 +93,15 @@ DISPATCH_RETURNED_SUMMARY = (
     "Took back {count} rolls from {dispatchNo}: {reason}",
 )
 DISPATCH_OVERRIDE_REASON = "Dispatched to {customer} on {dispatchNo}: {reason}"
+SWAP_RESOLVED_SUMMARIES = MappingProxyType(
+    {
+        SwapResolution.CONFIRM: "Confirmed the swap on {dispatchNo}: {heldRollNo} back in stock",
+        SwapResolution.BOTH_WENT: "Both rolls went on {dispatchNo}: {heldRollNo} added",
+        SwapResolution.INVESTIGATE: "Swap on {dispatchNo}: {heldRollNo} marked missing",
+    }
+)
+# The movement reason of the held roll.
+SWAP_MOVE_REASON = "Swap on {dispatchNo}"
 
 # Dispatch sheets: their title, columns (header, width) and file names.
 DISPATCH_SHEET_TITLE = "Dispatch"

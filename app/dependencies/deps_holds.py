@@ -20,6 +20,7 @@ from app.dependencies.deps_common import (
 )
 from app.dependencies.deps_rolls import ManyIds
 from app.repositories.repo_alerts import AlertRepository
+from app.repositories.repo_dispatch_rolls import DispatchRollRepository
 from app.repositories.repo_hold_departures import HoldDepartureRepository
 from app.repositories.repo_holds import HoldRepository
 from app.repositories.repo_masters import CustomerRepository
@@ -62,7 +63,10 @@ def buildHoldService(session: AsyncSession, settings: Settings) -> HoldServiceIn
 def buildHoldMover(session: AsyncSession) -> HoldRollMover:
     return HoldRollMover(
         HoldMoverDependencies(
-            holds=HoldRepository(session), rolls=RollRepository(session), machine=RollStateMachine()
+            holds=HoldRepository(session),
+            rolls=RollRepository(session),
+            dispatchRolls=DispatchRollRepository(session),
+            machine=RollStateMachine(),
         )
     )
 

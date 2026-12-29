@@ -33,7 +33,10 @@ from app.constants.const_rolls import (
     WeightBasis,
 )
 from app.core.pagination import PageParams, PageResult
+from app.models.model_counts import StockCountResult
 from app.models.model_inwards import Inward, InwardDraftRow, Roll, RollMovement
+from app.models.model_loads import DispatchLoadScan
+from app.models.model_offers import OfferItem
 from app.repositories.base_repository import AnySelect, BaseRepository, rowCount
 
 
@@ -152,18 +155,25 @@ class InwardRollRepository(BaseRepository[Roll], InwardRollRepositoryInf):
         return InwardNumbers(mode=RollNumberMode(rows[0][0]), keys={key for _, key in rows})
 
     # Rolls of the inward that moved since they arrived (no longer available,
-    # or with any movement besides their arrival).
+    # or with any movement besides their arrival), or that an offer, a loading
+    # list or a stock count's results name (their rows keep the roll).
     async def touchedRollCount(self, inwardId: int) -> int:
         moved = (
             select(RollMovement.id)
             .where(RollMovement.rollId == Roll.id, RollMovement.type != MovementType.INWARD.value)
             .exists()
         )
-        statement = (
-            select(func.count())
-            .select_from(Roll)
-            .where(Roll.inwardId == inwardId, or_(Roll.status != RollStatus.AVAILABLE.value, moved))
+        offered = select(OfferItem.rollId).where(OfferItem.rollId == Roll.id).exists()
+        scanned = (
+            select(DispatchLoadScan.id)
+            .where(
+                or_(DispatchLoadScan.rollId == Roll.id, DispatchLoadScan.swapForRollId == Roll.id)
+            )
+            .exists()
         )
+        counted = select(StockCountResult.id).where(StockCountResult.rollId == Roll.id).exists()
+        touched = or_(Roll.status != RollStatus.AVAILABLE.value, moved, offered, scanned, counted)
+        statement = select(func.count()).select_from(Roll).where(Roll.inwardId == inwardId, touched)
         return await self.session.scalar(statement) or 0
 
     # Lock every roll of the inward, in id order, until the transaction ends.

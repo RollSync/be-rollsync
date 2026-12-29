@@ -63,6 +63,26 @@ UNTIMED_SAMPLES: dict[str, tuple[dict[str, object], str]] = {
         },
         "OF-2627-000018",
     ),
+    "dispatch_review": (
+        {
+            "dispatchId": 14,
+            "dispatchNo": "D-2627-000014",
+            "customer": "Prime Flexipack",
+            "loadNo": "L-000003",
+            "swaps": 2,
+        },
+        "with 2 swaps: a different roll of the same spec",
+    ),
+    "count_waiting": (
+        {
+            "countId": 5,
+            "countNo": "SC-000005",
+            "scope": "Bay A",
+            "matched": 40,
+            "problems": 1,
+        },
+        "40 matched, 1 roll needs a decision",
+    ),
 }
 
 
@@ -161,9 +181,14 @@ def testEveryUntimedEmailTemplateRenders(name: str) -> None:
     sample, shown = UNTIMED_SAMPLES[name]
     context = {**sample, "subject": "Subject", "appUrl": "https://app.example"}
     assert shown in renderer.render(f"email/{name}.txt", context)
-    html = renderer.render(f"email/{name}.html", context)
-    assert shown in html
-    assert "&lt;b&gt;Acme&lt;/b&gt; Films" in html
+    assert shown in renderer.render(f"email/{name}.html", context)
+
+
+def testTheOfferEmailEscapesTheCompanyName() -> None:
+    renderer = buildTemplateRenderer("Asia/Kolkata")
+    sample, _ = UNTIMED_SAMPLES["offer"]
+    context = {**sample, "subject": "Subject", "appUrl": "https://app.example"}
+    assert "&lt;b&gt;Acme&lt;/b&gt; Films" in renderer.render("email/offer.html", context)
 
 
 def testValuesAreEscapedInHtmlEmails() -> None:

@@ -25,6 +25,10 @@ class HoldItemRelease(StrEnum):
     RELEASED = "released"
     EXPIRED = "expired"
     DISPATCHED = "dispatched"
+    # an admin confirmed a swap: another roll went in its place
+    SWAPPED = "swapped"
+    # marked missing (a swap decision or a stock count)
+    MISSING = "missing"
 
 
 # The Holds tabs: every active hold, active holds ending before midnight

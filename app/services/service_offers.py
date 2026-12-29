@@ -58,12 +58,12 @@ from app.schemas.schema_rolls import RollFilters, RollOrder, RollPageQuery
 from app.services.service_customer_check import activeCustomer
 from app.services.service_date_order import ensureDateOrder
 from app.services.service_letterhead import LetterheadServiceInf
-from app.services.service_offer_lines import OfferLinePricer, sourceOf, specKeyOf, totalsOf
+from app.services.service_offer_lines import OfferLinePricer, sourceOf, totalsOf
 from app.services.service_roll_history import personOf
 from app.services.service_roll_weights import saleKgOf
 from app.services.service_rolls import RollServiceInf
 from app.services.service_settings import SettingsServiceInf
-from app.services.service_spec_text import specText
+from app.services.service_spec_text import specKeyOf, specText
 
 
 # A page of available rolls matching filters, priced for one customer.

@@ -35,7 +35,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 REVOKE ALL ON schema_migrations FROM rollsync_app;
 
 -- History: insert-only.
-REVOKE UPDATE, DELETE ON audit_log, roll_movements, stock_count_lines, stock_snapshots
+REVOKE UPDATE, DELETE ON audit_log, roll_movements, stock_count_lines, stock_count_targets,
+                         stock_snapshots
     FROM rollsync_app;
 
 -- Business records: closed, cancelled, superseded or retired, never deleted.

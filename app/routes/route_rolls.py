@@ -1,13 +1,14 @@
 # Rolls: the Inventory list and its filter dropdowns, look-up by a scanned or
 # typed number, roll details (VIEW_STOCK), edits (EDIT_ROLLS; a dispatched or
 # written-off roll also needs EDIT_CLOSED_ROLLS, checked by the service), and
-# write-off and restore (WRITE_OFF). Fixed paths are declared before
-# /rolls/{rollId}.
+# write-off, restore and marking a missing roll found (WRITE_OFF). Fixed
+# paths are declared before /rolls/{rollId}.
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.constants.const_rolls import MovementType
 from app.core.auth import AuthContext
 from app.core.pagination import PageParams, pageParams
 from app.core.permissions import Permission
@@ -112,4 +113,13 @@ async def restoreRoll(
     rollId: int, body: RollRestoreIn, context: WritesOff, service: EditService
 ) -> RestResponse[RollDetailOut]:
     request = RollRestore(rollId=rollId, body=body)
+    return sendSuccessResponse(await service.restore(context, request))
+
+
+# A missing roll turned up: it is available again.
+@router.post("/{rollId}/found")
+async def markRollFound(
+    rollId: int, body: RollRestoreIn, context: WritesOff, service: EditService
+) -> RestResponse[RollDetailOut]:
+    request = RollRestore(rollId=rollId, body=body, move=MovementType.FOUND)
     return sendSuccessResponse(await service.restore(context, request))

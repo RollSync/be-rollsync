@@ -47,6 +47,11 @@ while screen recording.
 | Offers (21, 22) | A quote for a customer from available rolls, priced from the price list (the customer's own price first). Draft, preview PDF, **Issue** (frozen PDF and a WhatsApp image), **Send** by email with the PDF attached or mark it shared on WhatsApp, cancel, **Hold from offer** (the offer becomes accepted). Issued offers expire by themselves after **Valid until** |
 | Stock sheet | Offers → Stock sheet: available stock by spec, a WhatsApp-ready text to copy, and Excel by spec or by roll. Viewers can see it |
 | Offer letterhead | Settings → Offer letterhead: company name, address, GSTIN, phone, email, bank details, signatory and a logo. Offers can't be issued until company name and GSTIN are filled in |
+| Loading lists (25) | Phone → **Load**: start a list from a hold ready to go (or for a customer, with rolls planned in the office), scan each roll onto the truck. Every scan answers green, amber or red with the reason ("Held for Apex Packaging", "Already on the truck", "Different spec", …); unsent scans are sent again by themselves and never counted twice. Remove a wrong scan with a reason, **Finish loading**. Desktop → **Loading lists**: tabs and counts, the scans, what's still to load, invoice details, **Finalize** (makes the dispatch; held rolls not scanned stay on hold) and **Abandon**. A list left alone for **Settings → Holds & dispatch → Abandon idle loading lists after** is abandoned by itself |
+| Swap sheet (26) | A roll of the same spec as a held roll not loaded yet asks first: pick the held roll it replaces and why. Finalize then marks the dispatch **Needs review** |
+| Swap review | On a dispatch that needs review, an admin decides each swap: **Swap confirmed** (the held roll goes back to stock), **Both went** (it joins the dispatch) or **Investigate** (it's marked missing). Until then the dispatch can't be cancelled. Dispatch history filters **Needs review** |
+| Mark found | Roll details: an admin marks a missing roll found, with a reason, and it is available again |
+| Stock count (27, 28, 29) | Desktop → **Stock count**: start a count of the whole warehouse, some bays or a spec (one open at a time; blind counts hide the expected number from staff). Phone → **Count**: pick the bay, scan; rolls found elsewhere and odd statuses are noted. **Close**: matched, missing, in the wrong place and unexpected rolls, with Excel. An admin picks a fix for each (mark missing, write off, move to the bay found, restore, or no change) and **Approves**; or **Recount** the rows ticked, or **Cancel** |
 | App shell | Sidebar filtered by role (admin, staff, viewer), top bar with the roll lookup |
 
 ### Emails (to the local Mailpit inbox, sent by the worker)
@@ -58,6 +63,8 @@ while screen recording.
 | Test email from RollSync | You press "Send me a test email" on My email alerts (one a minute; sent even in quiet hours) |
 | A hold ends soon | A hold comes within **Alert: hold expiring (hours)** of its end (default 6). Once per hold, and again only if its end is moved. To whoever made the hold, or the admins if that person is inactive |
 | A hold expired | The worker ended a hold and its rolls went back to stock |
+| Dispatch needs review | A loading list was finalized with a swap. To every admin, at once (urgent), with a link to the dispatch |
+| Stock count waiting for approval | A count was closed. To every admin, with a link to the count's results |
 | Offer from your company | **Send** on an issued offer, to the customer's email (or the address typed). The offer PDF is attached. Sent at once, quiet hours don't apply |
 
 The two hold emails are not urgent, so they wait for the end of **quiet hours** (default 21:00–07:00),
@@ -69,8 +76,8 @@ screen to the admin.
 
 ### Not built yet
 
-The Overview numbers, Reports and Stock count show "Coming soon", and so do Load and Count on the
-phone's bottom bar. Swapping a held roll for another of the same spec comes with Step 7. Low-stock alerts and the daily
+The Overview numbers and Reports show "Coming soon". Checking a supplier's packing list against
+what arrived (design 30) comes later. Low-stock alerts and the daily
 summary can be chosen on My email alerts but are not sent yet: the features that raise them come
 next.
 
@@ -582,6 +589,61 @@ offers.
 56. **Audit log**: filter by area Dispatch, Price and Offer to see each action. Edits and status
     changes show before → after (status, rolls still out, how an offer was sent); an entry that
     needed a reason shows it. Prices are named by spec and rate.
+
+---
+
+### Part 10: loading lists, swaps and stock count
+
+Do Parts 6 and 8 first: stock in at least two bays (for example A-01 and B-02), several rolls of
+the same spec, and a hold for Prime Flexipack. Keep the worker running: it sends the review emails
+and abandons idle lists. Open the phone screens from the user menu (**Phone roll lookup**, then
+the **Load** and **Count** tabs at the bottom), or on a phone at http://<your Mac's IP>:5173.
+
+57. **Start a loading list** (staff, phone): on **Load**, **Start from a hold** lists holds with
+    rolls. Pick Prime's hold. It then moves to **Loading now**: a hold can't have a second list.
+58. **Scan** (type the roll numbers if you have no labels):
+    - A roll on the hold: **green**. The same roll again: **amber**, "Already loaded · not added
+      again".
+    - A roll held for Apex, a different spec, an unknown number, a dispatched or written-off roll:
+      **red**, each with its reason and the roll's spec. Nothing goes on the truck.
+    - **Take off** a scanned roll with a reason (under Scanned; **See all** shows older scans): the
+      roll comes off the truck.
+59. **A swap**: scan an available roll of the same spec as a held roll you haven't scanned. The
+    **swap sheet** shows the held roll it replaces and asks why ("Other" needs a note). **Load as
+    swap** puts it on the truck in **amber**.
+60. **Finish loading** on the phone: no more scans. On the desktop, **Loading lists** shows it
+    under **Active**; open it to see the scans, what's still to load, and fill in the invoice
+    number, date, transporter, vehicle and LR number. **Finalize**:
+    - The dispatch is made from the rolls on the truck; the list links to it ("Finalized as D-…").
+      Held rolls not scanned stay on the hold.
+    - Because of the swap, the dispatch shows **Needs review** and every admin gets "Dispatch … for
+      Prime Flexipack needs review" in Mailpit. **Cancel dispatch** isn't offered until it's
+      reviewed.
+61. **Review the swap** (admin): on the dispatch, choose **Confirm swap** (the held roll goes back
+    to available), **Both went** (it's added to the dispatch) or **Investigate** (it's marked
+    missing), then **Save decision**. Staff see no buttons. For a missing roll, its page offers
+    **Mark found** (admin, with a reason). Dispatch history's **Needs review** filter finds the
+    ones left.
+62. **A planned list**: on the desktop, **New loading list** for **A customer**, **Add rolls** by
+    number (rolls on hold or on another list are refused, named), scan them on the phone, then
+    **Abandon list** with a reason. A list nobody touches for **Settings → Holds & dispatch →
+    Abandon idle loading lists after** is abandoned by the worker.
+63. **Start a stock count** (admin): **Stock count → Start count**: a bay (say A-01) or a spec, or
+    the whole warehouse. The expected number of rolls shows. **Blind count** (already ticked) hides
+    it from staff. While a count is open, **Start count** is off.
+64. **Count** (staff, phone): **Count**, choose the bay, scan the rolls on the shelf. Scan one roll
+    from another bay (noted "System says B-02. Still counted here."), one twice (repeat), and a
+    made-up number (unknown). Skip one roll on purpose. **Your recent scans** lists yours.
+65. **Close count** (admin): the results show **Matched**, **Missing** (the skipped roll), **Wrong
+    location**, **Left during count** and **Unexpected**, with filters and **Download Excel**.
+    Every admin gets "Stock count … is waiting for approval".
+66. **Approve fixes**: each row suggests a fix (mark missing, move to the bay it was found in, …);
+    change one if you like. A roll put on hold since the count closed must take **No change**.
+    Approving moves the found rolls to their bays, marks the missing one missing (releasing it from
+    its hold) and audits each change. Or tick rows → **Recount selected** for a new count of just
+    those rolls, or **Cancel count**.
+67. **Audit log**: areas **Loading list** and **Stock count** show each list and count by number; a
+    roll's history shows "Marked missing" and "Found".
 
 ---
 

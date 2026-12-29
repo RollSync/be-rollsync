@@ -35,6 +35,9 @@ SETTING_LABEL_TITLE = "label_title"
 SETTING_PACKING_WEIGHT_TOLERANCE_PCT = "packing_weight_tolerance_pct"
 SETTING_DISPATCH_VARIANCE_WARN_PCT = "dispatch_variance_warn_pct"
 SETTING_DISPATCH_REQUIRES_SCAN = "dispatch_requires_scan"
+# Loading lists: an open list nobody scanned on or changed for this many
+# hours is abandoned (its rolls stay as they are).
+SETTING_LOAD_ABANDON_HOURS = "load_abandon_hours"
 # Offers and the letterhead printed on them.
 SETTING_OFFER_VALIDITY_DAYS = "offer_validity_days"
 SETTING_OFFER_GST_PCT = "offer_gst_pct"
@@ -124,7 +127,7 @@ SETTING_RULES = MappingProxyType(
         "low_stock_recover_margin_pct": PERCENT,
         SETTING_MFA_STEP_UP_MINUTES: SettingRule(SETTING_INT, minimum=1, maximum=60),
         SETTING_SCAN_IDLE_MINUTES: SettingRule(SETTING_INT, minimum=5, maximum=720),
-        "load_abandon_hours": SettingRule(SETTING_INT, minimum=1, maximum=168),
+        SETTING_LOAD_ABANDON_HOURS: SettingRule(SETTING_INT, minimum=1, maximum=168),
         SETTING_DISPATCH_REQUIRES_SCAN: SettingRule(SETTING_BOOL),
         SETTING_EMAIL_FROM: SettingRule(SETTING_TEXT, maxLength=254, pattern=EMAIL_FROM_PATTERN),
         SETTING_ROLL_NUMBER_MODE: SettingRule(

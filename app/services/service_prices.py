@@ -297,7 +297,7 @@ def priceOut(row: PriceRow, today: date) -> PriceOut:
     )
 
 
-# "Prime Flexipack · BOPP Gloss 20 mic", "All customers · Any film".
+# "Prime Flexipack · BOPP · Gloss · 20 mic", "All customers · Any film".
 def patternOf(price: SpecPrice, customerName: str | None) -> str:
     spec = specText(price.film, price.treatment, price.micron, price.widthMm) or PRICE_ANY_SPEC
     return f"{customerName or PRICE_ALL_CUSTOMERS} · {spec}"

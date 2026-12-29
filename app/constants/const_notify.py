@@ -9,11 +9,13 @@ KIND_TEST = "test"
 KIND_HOLD_EXPIRING = "hold_expiring"
 KIND_HOLD_EXPIRED = "hold_expired"
 KIND_OFFER = "offer"
+KIND_DISPATCH_REVIEW = "dispatch_review"
+KIND_COUNT_WAITING = "count_waiting"
 
 # Kinds that only concern admins (approvals, swaps, overrides, integrity):
 # other roles don't see them on My email alerts.
 ADMIN_ONLY_KINDS = frozenset(
-    {"dispatch_review", "integrity", "override_used", "recon_waiting", "count_waiting"}
+    {KIND_DISPATCH_REVIEW, "integrity", "override_used", "recon_waiting", KIND_COUNT_WAITING}
 )
 # Kinds nobody chooses: offer emails go to customers, test emails are asked for.
 UNCHOOSABLE_KINDS = frozenset({KIND_OFFER, KIND_TEST})
@@ -30,6 +32,8 @@ TEMPLATE_TEST = "test_email"
 TEMPLATE_HOLD_EXPIRING = "hold_expiring"
 TEMPLATE_HOLD_EXPIRED = "hold_expired"
 TEMPLATE_OFFER = "offer"
+TEMPLATE_DISPATCH_REVIEW = "dispatch_review"
+TEMPLATE_COUNT_WAITING = "count_waiting"
 
 # Subject of the email a user gets when their account signs in from a new
 # browser or network (system design §11).
@@ -42,6 +46,10 @@ SUBJECT_TEST = "Test email from RollSync"
 SUBJECT_HOLD_EXPIRING = "Hold {holdNo} for {customer} ends soon"
 SUBJECT_HOLD_EXPIRED = "Hold {holdNo} for {customer} expired"
 SUBJECT_OFFER = "Offer {offerNo} from {company}"
+# Subjects of the admin alerts: a dispatch with swaps to decide, a stock count
+# to approve.
+SUBJECT_DISPATCH_REVIEW = "Dispatch {dispatchNo} for {customer} needs review"
+SUBJECT_COUNT_WAITING = "Stock count {countNo} is waiting for approval"
 # One offer email per offer, address and send.
 OFFER_EVENT_KEY_FORMAT = "offer:{offerId}:{to}:{sentAt}"
 
@@ -55,6 +63,9 @@ HOLD_SUBJECT_PREFIX = "hold:"
 HOLD_SUBJECT_KEY_FORMAT = HOLD_SUBJECT_PREFIX + "{holdId}"
 HOLD_EXPIRING_EVENT_KEY_FORMAT = "hold_expiring:{holdId}:{expiresAt}"
 HOLD_EXPIRED_EVENT_KEY_FORMAT = "hold_expired:{holdId}"
+# One review alert per dispatch, one approval alert per count.
+DISPATCH_REVIEW_EVENT_KEY_FORMAT = "dispatch_review:{dispatchId}"
+COUNT_WAITING_EVENT_KEY_FORMAT = "count_waiting:{countId}"
 TEST_EVENT_MINUTE_FORMAT = "%Y%m%d%H%M"
 TEST_EMAIL_WINDOW_SECONDS = 60
 # Dedupe key of one outbox row: the event, the recipient and the channel, so

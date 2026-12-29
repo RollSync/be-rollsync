@@ -23,4 +23,4 @@ def testAPriceForAnySpecSaysSo() -> None:
     general = BestPrice(1, Decimal("180"), False, None, None, None, None)
     own = BestPrice(2, Decimal("179"), True, "BOPP", None, Decimal("20"), None)
     assert sourceOf(general) == "Price list · Any film"
-    assert sourceOf(own) == "Customer price · BOPP 20 mic"
+    assert sourceOf(own) == "Customer price · BOPP · 20 mic"

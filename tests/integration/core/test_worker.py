@@ -20,9 +20,11 @@ def testTheWorkerSchedulesEveryJob(settings: Settings) -> None:
         "holdExpiry",
         "holdWarnings",
         "offerExpiry",
+        "loadAbandon",
     }
     assert isinstance(jobs["cleanup"].trigger, CronTrigger)
-    for name in ("outboxDispatch", "staleDrafts", "holdExpiry", "holdWarnings", "offerExpiry"):
+    intervals = ("outboxDispatch", "staleDrafts", "holdExpiry", "holdWarnings", "offerExpiry")
+    for name in (*intervals, "loadAbandon"):
         assert isinstance(jobs[name].trigger, IntervalTrigger)
 
 

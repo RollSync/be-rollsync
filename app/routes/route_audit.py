@@ -42,7 +42,7 @@ async def listAudit(
         system=system,
         entityType=entityType,
         entityId=entityId,
-        action=action,
+        actions=(action,) if action else (),
         search=search.strip() if search else None,
     )
     return sendSuccessResponse(await service.listEntries(filters, params))

@@ -8,6 +8,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
+from app.constants.const_dispatch import ROLL_ON_LOAD
 from app.constants.const_holds import (
     HOLD_ROLLS_REFUSED,
     ROLL_ALREADY_IN_HOLD,
@@ -23,6 +24,7 @@ from app.core.errors.domain import RollsUnavailable
 from app.models.model_holds import Hold
 from app.models.model_inwards import Roll
 from app.pkg.utils.text import pluralOf
+from app.repositories.repo_dispatch_rolls import DispatchRollRepositoryInf
 from app.repositories.repo_holds import HolderRow, HoldRepositoryInf, ItemRelease
 from app.repositories.repo_rolls import RollRepositoryInf
 from app.services.service_roll_state import RollMove, RollStateMachine
@@ -32,6 +34,7 @@ from app.services.service_roll_state import RollMove, RollStateMachine
 class HoldMoverDependencies:
     holds: HoldRepositoryInf
     rolls: RollRepositoryInf
+    dispatchRolls: DispatchRollRepositoryInf
     machine: RollStateMachine
 
 
@@ -55,11 +58,15 @@ class RollsOut:
     at: datetime
 
 
-# Rolls leaving their holds because they were dispatched: roll id -> hold id.
+# Rolls leaving their holds because something else moved them (dispatched,
+# replaced by a confirmed swap, marked missing): roll id -> hold id, and how a
+# hold left empty closes.
 @dataclass(frozen=True)
 class HandOver:
     holdOf: Mapping[int, int]
     at: datetime
+    itemReason: HoldItemRelease = HoldItemRelease.DISPATCHED
+    closeReason: HoldCloseReason = HoldCloseReason.DISPATCHED
 
 
 # Why one roll can't be held.
@@ -74,6 +81,7 @@ class HoldRollMover:
     def __init__(self, deps: HoldMoverDependencies) -> None:
         self.holds = deps.holds
         self.rolls = deps.rolls
+        self.dispatchRolls = deps.dispatchRolls
         self.machine = deps.machine
 
     # Raises RollsUnavailable naming every roll that can't be held, before
@@ -113,9 +121,9 @@ class HoldRollMover:
         locked = [await self.holds.get(holdId, forUpdate=True) for holdId in sorted(set(holdIds))]
         return [hold for hold in locked if hold is not None]
 
-    # Close each dispatched roll's hold item (reason dispatched); a hold left
-    # with no rolls closes. The rolls' status is the dispatch's to move, and
-    # their holds must already be locked. Returns the holds that closed.
+    # Close each roll's hold item (the hand-over's reason); a hold left with no
+    # rolls closes. The rolls' status is the caller's to move, and their holds
+    # must already be locked. Returns the holds that closed.
     async def handOver(self, request: HandOver) -> list[Hold]:
         byHold: dict[int, list[int]] = {}
         for rollId, holdId in request.holdOf.items():
@@ -125,14 +133,14 @@ class HoldRollMover:
             release = ItemRelease(
                 holdId=hold.id,
                 rollIds=tuple(sorted(byHold[hold.id])),
-                reason=HoldItemRelease.DISPATCHED,
+                reason=request.itemReason,
                 at=request.at,
             )
             await self.holds.releaseItems(release)
             if await self.holds.openRollIds(hold.id):
                 hold.version += 1
             else:
-                self.closeHold(hold, HoldCloseReason.DISPATCHED, request.at)
+                self.closeHold(hold, request.closeReason, request.at)
                 closed.append(hold)
         return closed
 
@@ -162,6 +170,9 @@ class HoldRollMover:
             RollRefusal(roll.id, roll.rollNo, refusalOf(roll, holders.get(roll.id), request.hold))
             for roll in busy
         )
+        refusals.extend(
+            await loadedRefusalsOf(self.dispatchRolls, [roll for roll in rolls if roll not in busy])
+        )
         if refusals:
             raise RollsUnavailable(
                 pluralOf(len(refusals), HOLD_ROLLS_REFUSED),
@@ -169,9 +180,27 @@ class HoldRollMover:
             )
 
 
+# A refusal for each of these rolls that is on an active loading list's truck
+# (it is going out on that list).
+async def loadedRefusalsOf(
+    dispatchRolls: DispatchRollRepositoryInf, rolls: Sequence[Roll]
+) -> list[RollRefusal]:
+    loadsOf = await dispatchRolls.onLoads([roll.id for roll in rolls], None) if rolls else {}
+    return [
+        RollRefusal(roll.id, roll.rollNo, ROLL_ON_LOAD.format(loadNo=loadsOf[roll.id]))
+        for roll in rolls
+        if roll.id in loadsOf
+    ]
+
+
 def refusalOf(roll: Roll, holder: HolderRow | None, hold: Hold) -> str:
+    if holder is not None and holder.holdId == hold.id:
+        return ROLL_ALREADY_IN_HOLD
+    return unavailableOf(roll, holder)
+
+
+# Why a roll that isn't available can't be used: whose hold it is in, or its status.
+def unavailableOf(roll: Roll, holder: HolderRow | None) -> str:
     if holder is None:
         return ROLL_NOT_AVAILABLE.format(status=ROLL_STATUS_LABELS[RollStatus(roll.status)])
-    if holder.holdId == hold.id:
-        return ROLL_ALREADY_IN_HOLD
     return ROLL_HELD_FOR.format(customer=holder.customerName, holdNo=holder.holdNo)

@@ -7,11 +7,13 @@ from app.constants.const_app import API_PREFIX
 from app.routes import (
     route_audit,
     route_auth,
+    route_counts,
     route_dispatch,
     route_health,
     route_holds,
     route_inwards,
     route_labels,
+    route_loads,
     route_masters,
     route_mfa,
     route_notify,
@@ -43,3 +45,5 @@ apiRouter.include_router(route_packing.router)
 apiRouter.include_router(route_dispatch.router)
 apiRouter.include_router(route_prices.router)
 apiRouter.include_router(route_offers.router)
+apiRouter.include_router(route_loads.router)
+apiRouter.include_router(route_counts.router)

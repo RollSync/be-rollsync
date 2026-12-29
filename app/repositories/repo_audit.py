@@ -11,12 +11,19 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from app.constants.const_audit import AuditEntity
 from app.constants.const_prices import PRICE_ANY_SPEC, PRICE_LABEL_RATE
-from app.constants.const_specs import SPEC_MICRON_UNIT, SPEC_SEPARATOR, SPEC_WIDTH_UNIT
+from app.constants.const_specs import (
+    SPEC_MICRON_UNIT,
+    SPEC_SEPARATOR,
+    SPEC_SQL_NUMBER_FORMAT,
+    SPEC_WIDTH_UNIT,
+)
 from app.core.pagination import PageParams, PageResult
 from app.models.model_audit import AuditLog
+from app.models.model_counts import StockCount
 from app.models.model_dispatch import Dispatch
 from app.models.model_holds import Hold
 from app.models.model_inwards import Inward, Roll
+from app.models.model_loads import DispatchLoad
 from app.models.model_masters import Customer, Supplier
 from app.models.model_offers import Offer, SpecPrice
 from app.models.model_users import LoginSession, User
@@ -43,7 +50,7 @@ def namedBy(idColumn: InstrumentedAttribute[int], name: InstrumentedAttribute[st
     return lambda ids: select(idColumn, name).where(idColumn.in_(ids))
 
 
-# A price is named by its spec and rate ("BOPP 20 mic · ₹182.50/kg"), the
+# A price is named by its spec and rate ("BOPP · 20 mic · ₹182.50/kg"), the
 # spec reading as specText writes it.
 def priceNames(ids: Collection[int]) -> Select[int, str]:
     spec = func.concat_ws(
@@ -63,10 +70,12 @@ def priceNames(ids: Collection[int]) -> Select[int, str]:
     return select(SpecPrice.id, label).where(SpecPrice.id.in_(ids))
 
 
-# "20 mic" (trailing zeros dropped); NULL when the field is "any" (|| keeps
-# NULL, which concat_ws then leaves out).
+# "1,000 mm" (grouped, trailing zeros dropped, as groupedDecimal writes it);
+# NULL when the field is "any" (|| keeps NULL, which concat_ws then leaves out).
 def measured(column: InstrumentedAttribute[Decimal | None], unit: str) -> ColumnElement[str]:
-    return cast(func.trim_scale(column), String) + (SPEC_SEPARATOR + unit)
+    picture = func.to_char(func.trim_scale(column), SPEC_SQL_NUMBER_FORMAT)
+    grouped = func.rtrim(picture, ".", type_=String)
+    return grouped + f" {unit}"
 
 
 # A sign-in is named by the person who signed in.
@@ -88,6 +97,8 @@ LABEL_SOURCES: dict[str, LabelSource] = {
     AuditEntity.HOLD: namedBy(Hold.id, Hold.holdNo),
     AuditEntity.DISPATCH: namedBy(Dispatch.id, Dispatch.dispatchNo),
     AuditEntity.OFFER: namedBy(Offer.id, Offer.offerNo),
+    AuditEntity.LOAD: namedBy(DispatchLoad.id, DispatchLoad.loadNo),
+    AuditEntity.COUNT: namedBy(StockCount.id, StockCount.countNo),
     AuditEntity.PRICE: priceNames,
     AuditEntity.SESSION: sessionNames,
 }
@@ -161,8 +172,8 @@ def conditionsOf(filters: AuditFilters) -> list[ColumnElement[bool]]:
         conditions.append(AuditLog.entityType == filters.entityType)
     if filters.entityId is not None:
         conditions.append(AuditLog.entityId == filters.entityId)
-    if filters.action:
-        conditions.append(AuditLog.action == filters.action)
+    if filters.actions:
+        conditions.append(AuditLog.action.in_(filters.actions))
     if filters.search:
         conditions.append(AuditLog.summary.ilike(containsPattern(filters.search)))
     return conditions
