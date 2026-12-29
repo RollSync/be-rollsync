@@ -9,12 +9,18 @@ from app.services.service_reports import (
     ReportServiceDependencies,
     ReportServiceInf,
 )
+from app.services.service_workbooks import WorkbookMaker
+
+
+def buildWorkbookMaker() -> WorkbookMaker:
+    return WorkbookMaker()
 
 
 def getReportService(session: DbSession, settings: AppSettings) -> ReportServiceInf:
     return ReportService(
         ReportServiceDependencies(
             rolls=buildRollService(session),
+            workbooks=buildWorkbookMaker(),
             batchRows=settings.exportBatchRows,
             zone=ZoneInfo(settings.timezone),
         )

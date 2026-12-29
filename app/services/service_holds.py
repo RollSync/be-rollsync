@@ -10,7 +10,6 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.const_holds import (
-    HOLD_DATES_REVERSED,
     HOLD_FILTER_OPTIONS_LIMIT,
     HOLD_NOT_FOUND,
     HOLD_RELEASES_LIMIT,
@@ -19,14 +18,15 @@ from app.constants.const_holds import (
 from app.constants.const_rolls import MovementType
 from app.core.auth import AuthContext
 from app.core.database import transaction
-from app.core.errors.domain import ResourceNotFound, ValidationError
+from app.core.errors.domain import ResourceNotFound
+from app.core.permissions import Permission
 from app.pkg.utils.time import nowUtc
+from app.repositories.repo_hold_departures import DepartureRow, HoldDepartureRepositoryInf
 from app.repositories.repo_holds import (
     HoldCounts,
     HoldRepositoryInf,
     HoldRow,
     HoldScope,
-    ReleaseRow,
 )
 from app.repositories.repo_rolls import RollRepositoryInf
 from app.schemas.schema_common import NamedRefOut, PersonOut
@@ -38,12 +38,15 @@ from app.schemas.schema_holds import (
     HoldFilterOptionsOut,
     HoldFilters,
     HoldListItemOut,
+    HoldOfferOut,
     HoldPageOut,
     HoldPageQuery,
     HoldReleasedRollOut,
+    HoldRollDispatchOut,
     HoldRulesOut,
 )
 from app.schemas.schema_rolls import RollListItemOut
+from app.services.service_date_order import ensureDateOrder
 from app.services.service_hold_rules import HoldClock, HoldPolicy, clockOf
 from app.services.service_roll_history import personOf
 from app.services.service_rolls import listItemOf
@@ -54,6 +57,7 @@ from app.services.service_settings import SettingsServiceInf
 class HoldServiceDependencies:
     session: AsyncSession
     holds: HoldRepositoryInf
+    departures: HoldDepartureRepositoryInf
     rolls: RollRepositoryInf
     settings: SettingsServiceInf
     policy: HoldPolicy
@@ -61,13 +65,15 @@ class HoldServiceDependencies:
 
 
 # What hold details are built from: the hold with its names, its rolls now,
-# the rolls that left it and what the caller may do.
+# the rolls that left it, what the caller may do and whether they may see
+# offers (the offer it came from is named only to them).
 @dataclass(frozen=True)
 class HoldDetailParts:
     row: HoldRow
     rolls: list[RollListItemOut]
     released: list[HoldReleasedRollOut]
     actions: HoldActionsOut
+    seesOffers: bool
 
 
 class HoldServiceInf(ABC):
@@ -88,6 +94,7 @@ class HoldService(HoldServiceInf):
     def __init__(self, deps: HoldServiceDependencies) -> None:
         self.session = deps.session
         self.holds = deps.holds
+        self.departures = deps.departures
         self.rolls = deps.rolls
         self.settings = deps.settings
         self.policy = deps.policy
@@ -138,13 +145,14 @@ class HoldService(HoldServiceInf):
             if row is None:
                 raise ResourceNotFound(HOLD_NOT_FOUND)
             rolls = await self.rolls.heldIn(holdId)
-            releases = await self.holds.releases(holdId, HOLD_RELEASES_LIMIT)
+            departures = await self.departures.departures(holdId, HOLD_RELEASES_LIMIT)
         return detailOf(
             HoldDetailParts(
                 row=row,
                 rolls=[listItemOf(roll) for roll in rolls],
-                released=[releasedOf(release) for release in releases],
+                released=[releasedOf(departure) for departure in departures],
                 actions=self.policy.actionsOf(row.hold, context, nowUtc()),
+                seesOffers=context.can(Permission.VIEW_PRICES),
             )
         )
 
@@ -154,9 +162,7 @@ class HoldService(HoldServiceInf):
 
 # Raises ValidationError when the target dates are the wrong way round.
 def ensureFiltersMakeSense(filters: HoldFilters) -> None:
-    start, end = filters.targetFrom, filters.targetTo
-    if start is not None and end is not None and start > end:
-        raise ValidationError.ofField("targetTo", HOLD_DATES_REVERSED)
+    ensureDateOrder(filters.targetFrom, filters.targetTo, "targetTo")
 
 
 def tabTotal(counts: HoldCounts, tab: HoldTab) -> int:
@@ -190,7 +196,7 @@ def holdItemOf(row: HoldRow) -> HoldListItemOut:
     )
 
 
-def releasedOf(row: ReleaseRow) -> HoldReleasedRollOut:
+def releasedOf(row: DepartureRow) -> HoldReleasedRollOut:
     movement = row.movement
     return HoldReleasedRollOut(
         rollId=movement.rollId,
@@ -199,7 +205,28 @@ def releasedOf(row: ReleaseRow) -> HoldReleasedRollOut:
         kind=MovementType(movement.type),
         by=personOf(movement.userId, row.userName),
         reason=movement.reason,
+        dispatch=dispatchOf(row),
     )
+
+
+def dispatchOf(row: DepartureRow) -> HoldRollDispatchOut | None:
+    dispatchId = row.movement.dispatchId
+    found = (row.dispatchNo, row.buyerName, row.dispatchKg)
+    if dispatchId is None or None in found:
+        return None
+    return HoldRollDispatchOut(
+        id=dispatchId,
+        dispatchNo=row.dispatchNo,
+        customerName=row.buyerName,
+        weightKg=row.dispatchKg,
+    )
+
+
+def offerOf(parts: HoldDetailParts) -> HoldOfferOut | None:
+    hold, offerNo = parts.row.hold, parts.row.offerNo
+    if not parts.seesOffers or hold.offerId is None or offerNo is None:
+        return None
+    return HoldOfferOut(id=hold.offerId, offerNo=offerNo)
 
 
 def detailOf(parts: HoldDetailParts) -> HoldDetailOut:
@@ -224,5 +251,6 @@ def detailOf(parts: HoldDetailParts) -> HoldDetailOut:
         totalKg=row.totalKg,
         rolls=parts.rolls,
         released=parts.released,
+        offer=offerOf(parts),
         actions=parts.actions,
     )

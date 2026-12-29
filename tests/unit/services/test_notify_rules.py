@@ -48,6 +48,22 @@ TEMPLATE_SAMPLES: dict[str, dict[str, object]] = {
         "releasedRolls": 3,
     },
 }
+# Templates that show no time: each with its sample and a line it must show.
+UNTIMED_SAMPLES: dict[str, tuple[dict[str, object], str]] = {
+    "offer": (
+        {
+            "offerNo": "OF-2627-000018",
+            "company": "<b>Acme</b> Films",
+            "companyEmail": "sales@acme.example",
+            "companyPhone": "98200 00000",
+            "customer": "Prime Flexipack",
+            "rolls": "3 rolls",
+            "validUntil": "04 Jan 2027",
+            "grandTotal": "1,23,456.00",
+        },
+        "OF-2627-000018",
+    ),
+}
 
 
 def at(hour: int, minute: int = 0) -> datetime:
@@ -124,7 +140,7 @@ def emailTemplates() -> list[str]:
 
 
 def testEveryEmailTemplateHasSamples() -> None:
-    assert emailTemplates() == sorted(TEMPLATE_SAMPLES)
+    assert emailTemplates() == sorted([*TEMPLATE_SAMPLES, *UNTIMED_SAMPLES])
     for name in emailTemplates():
         assert Path(TEMPLATES_PATH / "email" / f"{name}.html").exists()
 
@@ -137,6 +153,17 @@ def testEveryEmailTemplateRenders(name: str) -> None:
     html = renderer.render(f"email/{name}.html", context)
     assert "21 Dec 2026, 4:20 PM IST" in text
     assert "21 Dec 2026, 4:20 PM IST" in html
+
+
+@pytest.mark.parametrize("name", sorted(UNTIMED_SAMPLES))
+def testEveryUntimedEmailTemplateRenders(name: str) -> None:
+    renderer = buildTemplateRenderer("Asia/Kolkata")
+    sample, shown = UNTIMED_SAMPLES[name]
+    context = {**sample, "subject": "Subject", "appUrl": "https://app.example"}
+    assert shown in renderer.render(f"email/{name}.txt", context)
+    html = renderer.render(f"email/{name}.html", context)
+    assert shown in html
+    assert "&lt;b&gt;Acme&lt;/b&gt; Films" in html
 
 
 def testValuesAreEscapedInHtmlEmails() -> None:

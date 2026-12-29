@@ -108,6 +108,12 @@ async def testEndingSoonIsSentOncePerExpiry(
     assert await warn(database, settings) == 1
     assert await warn(database, settings) == 0
     assert await outbox(db) == [("hold_expiring", staff.email)]
+    useless = await db.fetchval(
+        "SELECT o.expires_at = h.expires_at FROM notification_outbox o, holds h"
+        " WHERE o.kind = 'hold_expiring' AND h.id = $1",
+        soon["id"],
+    )
+    assert useless is True
     alerts = await db.fetch("SELECT kind, subject_key, state FROM alerts")
     assert [tuple(alert) for alert in alerts] == [("hold_expiring", f"hold:{soon['id']}", "open")]
     moved = await change(adminClient, soon["id"], expiresAt=None)

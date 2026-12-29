@@ -22,6 +22,7 @@ from app.dependencies.deps_common import (
     getSettingsService,
 )
 from app.dependencies.deps_masters import getFilmService, getTreatmentService
+from app.repositories.repo_dispatch_rolls import DispatchRollRepository
 from app.repositories.repo_rolls import RollRepository
 from app.schemas.schema_rolls import RollFilters, RollOrder
 from app.services.service_roll_edits import (
@@ -43,6 +44,7 @@ def buildRollService(session: AsyncSession) -> RollServiceInf:
         RollServiceDependencies(
             session=session,
             rolls=RollRepository(session),
+            dispatchRolls=DispatchRollRepository(session),
             auditLog=getAuditLogService(session),
             policy=RollEditPolicy(RollStateMachine()),
             settings=getSettingsService(session),

@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.const_audit import ACTION_ROLL_EDIT, AuditEntity
 from app.constants.const_rolls import (
-    DATES_REVERSED,
     EXPORT_TOO_MANY_ROWS,
     ROLL_FILTER_OPTIONS_LIMIT,
     ROLL_HISTORY_LIMIT,
@@ -26,7 +25,6 @@ from app.constants.const_rolls import (
     RollNumberMode,
     RollStatus,
     RollTab,
-    WeightBasis,
 )
 from app.constants.const_settings import SETTING_RECEIPT_WEIGHT_WARN_PCT
 from app.core.auth import AuthContext
@@ -35,6 +33,7 @@ from app.core.errors.domain import ResourceNotFound, ValidationError
 from app.core.pagination import PageParams
 from app.core.permissions import Permission
 from app.models.model_inwards import Roll
+from app.repositories.repo_dispatch_rolls import DispatchRollRepositoryInf
 from app.repositories.repo_rolls import (
     ExportQuery,
     ExportRow,
@@ -50,6 +49,7 @@ from app.schemas.schema_rolls import (
     RollActionsOut,
     RollCountsOut,
     RollDetailOut,
+    RollDispatchOut,
     RollEditFieldOut,
     RollEditRulesOut,
     RollEventOut,
@@ -65,9 +65,15 @@ from app.schemas.schema_rolls import (
     RollScaleCheckOut,
 )
 from app.services.service_audit import AuditLogServiceInf
-from app.services.service_roll_fields import ScaleFacts, scaleDifference
-from app.services.service_roll_history import eventOfEdit, eventOfMovement, personOf
+from app.services.service_date_order import ensureDateOrder
+from app.services.service_roll_history import (
+    eventOfEdit,
+    eventOfMovement,
+    personOf,
+    rollDispatchOf,
+)
 from app.services.service_roll_state import RollEditPolicy, labelOf, ruleOf
+from app.services.service_roll_weights import scaleCheckOf
 from app.services.service_settings import SettingsServiceInf
 
 
@@ -75,6 +81,7 @@ from app.services.service_settings import SettingsServiceInf
 class RollServiceDependencies:
     session: AsyncSession
     rolls: RollRepositoryInf
+    dispatchRolls: DispatchRollRepositoryInf
     auditLog: AuditLogServiceInf
     policy: RollEditPolicy
     settings: SettingsServiceInf
@@ -98,9 +105,21 @@ class RollDetailParts:
     history: list[RollEventOut]
     actions: RollActionsOut
     scaleCheck: RollScaleCheckOut | None
+    dispatch: RollDispatchOut | None
+
+
+# One page of a tab's rolls as rows, with the totals per status and the tab's.
+@dataclass(frozen=True)
+class RollRowPage:
+    rows: list[RollRow]
+    totals: dict[str, StatusTotal]
+    tab: StatusTotal
 
 
 class RollServiceInf(ABC):
+    @abstractmethod
+    async def rowPage(self, query: RollPageQuery) -> RollRowPage: ...
+
     @abstractmethod
     async def listRolls(self, query: RollPageQuery) -> RollPageOut: ...
 
@@ -121,25 +140,30 @@ class RollService(RollServiceInf):
     def __init__(self, deps: RollServiceDependencies) -> None:
         self.session = deps.session
         self.rolls = deps.rolls
+        self.dispatchRolls = deps.dispatchRolls
         self.auditLog = deps.auditLog
         self.policy = deps.policy
         self.settings = deps.settings
 
     # The page is read only when the tab has rolls at or after its start.
     # Raises ValidationError for dates that can't match.
-    async def listRolls(self, query: RollPageQuery) -> RollPageOut:
+    async def rowPage(self, query: RollPageQuery) -> RollRowPage:
         ensureFiltersMakeSense(query.filters)
         async with transaction(self.session):
             totals = await self.rolls.statusTotals(query.filters)
             tab = tabTotal(totals, query.filters.tab)
             rows = await self.rolls.pageRows(query) if tab.count > query.params.offset else []
+        return RollRowPage(rows=rows, totals=totals, tab=tab)
+
+    async def listRolls(self, query: RollPageQuery) -> RollPageOut:
+        page = await self.rowPage(query)
         return RollPageOut(
-            items=[listItemOf(row) for row in rows],
-            total=tab.count,
-            totalKg=tab.kg,
+            items=[listItemOf(row) for row in page.rows],
+            total=page.tab.count,
+            totalKg=page.tab.kg,
             page=query.params.page,
-            pages=max(1, ceil(tab.count / query.params.limit)),
-            counts=countsOf(totals),
+            pages=max(1, ceil(page.tab.count / query.params.limit)),
+            counts=countsOf(page.totals),
         )
 
     async def filterOptions(self, filters: RollFilters) -> RollFilterOptionsOut:
@@ -171,6 +195,7 @@ class RollService(RollServiceInf):
             if detail is None:
                 raise ResourceNotFound(ROLL_NOT_FOUND)
             movements = await self.rolls.movements(rollId, ROLL_HISTORY_LIMIT)
+            dispatch = await self.dispatchRolls.liveDispatchOf(rollId)
             edits = await self.auditLog.listEntries(
                 AuditFilters(entityType=AuditEntity.ROLL, entityId=rollId, action=ACTION_ROLL_EDIT),
                 PageParams(page=1, limit=ROLL_HISTORY_LIMIT),
@@ -185,6 +210,7 @@ class RollService(RollServiceInf):
                 history=history[:ROLL_HISTORY_LIMIT],
                 actions=self.actionsOf(detail.roll, context),
                 scaleCheck=scaleCheckOf(detail.roll, limitPct),
+                dispatch=rollDispatchOf(dispatch),
             )
         )
 
@@ -229,9 +255,7 @@ class RollService(RollServiceInf):
 
 # Raises ValidationError when the received dates are the wrong way round.
 def ensureFiltersMakeSense(filters: RollFilters) -> None:
-    start, end = filters.receivedFrom, filters.receivedTo
-    if start is not None and end is not None and start > end:
-        raise ValidationError.ofField("receivedTo", DATES_REVERSED)
+    ensureDateOrder(filters.receivedFrom, filters.receivedTo, "receivedTo")
 
 
 def editFieldOf(key: str, mode: RollNumberMode) -> RollEditFieldOut:
@@ -264,26 +288,6 @@ def countsOf(totals: dict[str, StatusTotal]) -> RollCountsOut:
         dispatched=countOf(RollStatus.DISPATCHED),
         writtenOff=countOf(RollStatus.WRITTEN_OFF),
         missing=countOf(RollStatus.MISSING),
-    )
-
-
-# None until the roll is weighed.
-def scaleCheckOf(roll: Roll, limitPct: Decimal) -> RollScaleCheckOut | None:
-    if roll.scaleWeightKg is None:
-        return None
-    facts = ScaleFacts(
-        scaleKg=roll.scaleWeightKg,
-        millKg=roll.millWeightKg,
-        coreKg=roll.coreWeightKg,
-        basis=WeightBasis(roll.millWeightBasis),
-    )
-    difference = scaleDifference(facts)
-    return RollScaleCheckOut(
-        expectedKg=difference.expectedKg,
-        differenceKg=difference.differenceKg,
-        percent=difference.percent,
-        limitPct=limitPct,
-        beyondLimit=difference.percent > limitPct,
     )
 
 
@@ -373,6 +377,7 @@ def detailOf(parts: RollDetailParts) -> RollDetailOut:
         updatedAt=roll.updatedAt,
         inward=inwardOf(row),
         hold=rollHoldOf(row.hold),
+        dispatch=parts.dispatch,
         history=parts.history,
         actions=parts.actions,
     )

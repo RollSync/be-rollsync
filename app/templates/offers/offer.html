@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ offerNo }}</title>
+<style>
+@page { size: A4; margin: 14mm 12mm 16mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "Noto Sans", "Helvetica Neue", Arial, sans-serif; font-size: 8pt; color: #555; } }
+* { box-sizing: border-box; }
+body { font-family: "Noto Sans", "Helvetica Neue", Arial, sans-serif; font-size: 9pt; color: #1f2328; margin: 0; }
+.head { display: table; width: 100%; border-bottom: 0.5mm solid #1f2328; padding-bottom: 3mm; }
+.mark, .brand, .title { display: table-cell; vertical-align: top; }
+.mark { width: 1%; padding-right: 4mm; }
+.brand { overflow-wrap: anywhere; }
+.logo { max-height: 18mm; max-width: 40mm; }
+.company { font-size: 14pt; font-weight: 700; }
+.muted { color: #5b636d; }
+.pre { white-space: pre-line; }
+.title { width: 1%; padding-left: 6mm; text-align: right; white-space: nowrap; }
+.title h1 { font-size: 16pt; margin: 0 0 1mm; letter-spacing: 0.04em; }
+.facts { margin-top: 1mm; border-collapse: collapse; margin-left: auto; }
+.facts td { padding: 0.4mm 0 0.4mm 4mm; text-align: right; }
+.party { margin: 4mm 0; display: flex; justify-content: space-between; gap: 6mm; }
+.party .box { border: 0.3mm solid #d8dce1; border-radius: 1.5mm; padding: 2.5mm 3mm; flex: 1; }
+.label { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.06em; color: #5b636d; margin-bottom: 1mm; }
+table.lines { width: 100%; border-collapse: collapse; }
+table.lines th { background: #f4f5f7; font-weight: 700; text-align: left; padding: 1.6mm 1.5mm; border-bottom: 0.3mm solid #d8dce1; font-size: 8pt; }
+table.lines th.num { text-align: right; }
+table.lines td { padding: 1.3mm 1.5mm; border-bottom: 0.2mm solid #e6e8eb; vertical-align: top; }
+table.lines tr { page-break-inside: avoid; }
+table.lines thead { display: table-header-group; }
+.num { text-align: right; white-space: nowrap; }
+.totals { margin-top: 3mm; display: flex; justify-content: space-between; gap: 6mm; page-break-inside: avoid; }
+.words { flex: 1; font-style: italic; padding-top: 1mm; }
+table.sums { border-collapse: collapse; min-width: 70mm; }
+table.sums td { padding: 1mm 1.5mm; }
+table.sums tr.grand td { font-weight: 700; font-size: 10.5pt; border-top: 0.4mm solid #1f2328; }
+.foot { margin-top: 6mm; display: flex; justify-content: space-between; gap: 8mm; page-break-inside: avoid; }
+.foot .block { flex: 1; }
+.sign { text-align: right; min-width: 60mm; }
+.sign .space { height: 14mm; }
+.draft { position: fixed; top: 110mm; left: 0; right: 0; text-align: center; font-size: 80pt; font-weight: 700; color: rgba(200, 30, 30, 0.12); transform: rotate(-30deg); }
+</style>
+</head>
+<body>
+{% if draft %}<div class="draft">DRAFT</div>{% endif %}
+<div class="head">
+  {% if company.logo %}<div class="mark"><img class="logo" src="{{ company.logo }}" alt=""></div>{% endif %}
+  <div class="brand">
+    <div class="company">{{ company.name }}</div>
+    {% if company.address %}<div class="pre">{{ company.address }}</div>{% endif %}
+    <div class="muted">GSTIN {{ company.gstin }}{% if company.phone %} · {{ company.phone }}{% endif %}{% if company.email %} · {{ company.email }}{% endif %}</div>
+  </div>
+  <div class="title">
+    <h1>OFFER</h1>
+    <table class="facts">
+      <tr><td class="muted">Offer no.</td><td><strong>{{ offerNo }}</strong></td></tr>
+      <tr><td class="muted">Date</td><td>{{ offerDate }}</td></tr>
+      <tr><td class="muted">Valid until</td><td>{{ validUntil }}</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="party">
+  <div class="box">
+    <div class="label">Offered to</div>
+    <div><strong>{{ customer.name }}</strong></div>
+    {% if customer.city %}<div>{{ customer.city }}</div>{% endif %}
+    {% if customer.gstin %}<div class="muted">GSTIN {{ customer.gstin }}</div>{% endif %}
+    {% if customer.contact %}<div class="muted">{{ customer.contact }}</div>{% endif %}
+  </div>
+  <div class="box">
+    <div class="label">Summary</div>
+    <div>{{ totals.rolls }} · {{ totals.kg }} kg</div>
+    <div>Grand total <strong>₹{{ totals.grandTotal }}</strong></div>
+  </div>
+</div>
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th class="num">#</th><th>Roll no.</th><th>Film</th><th>Treatment</th>
+      <th class="num">Micron</th><th class="num">Width (mm)</th><th class="num">Weight (kg)</th>
+      <th class="num">Rate (₹/kg)</th><th class="num">Amount (₹)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for line in lines %}
+    <tr>
+      <td class="num">{{ line.lineNo }}</td><td>{{ line.rollNo }}</td><td>{{ line.film }}</td><td>{{ line.treatment }}</td>
+      <td class="num">{{ line.micron }}</td><td class="num">{{ line.widthMm }}</td><td class="num">{{ line.weightKg }}</td>
+      <td class="num">{{ line.rate }}</td><td class="num">{{ line.amount }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<div class="totals">
+  <div class="words">{{ totals.inWords }}</div>
+  <table class="sums">
+    <tr><td>Subtotal</td><td class="num">₹{{ totals.subtotal }}</td></tr>
+    <tr><td>GST {{ totals.gstPct }}%</td><td class="num">₹{{ totals.gstAmount }}</td></tr>
+    <tr class="grand"><td>Grand total</td><td class="num">₹{{ totals.grandTotal }}</td></tr>
+  </table>
+</div>
+
+<div class="foot">
+  <div class="block">
+    <div class="label">Terms</div>
+    <div class="pre">{{ terms }}</div>
+    {% if notes %}<div class="label" style="margin-top:3mm;">Notes</div><div class="pre">{{ notes }}</div>{% endif %}
+    {% if company.bankDetails %}<div class="label" style="margin-top:3mm;">Bank details</div><div class="pre">{{ company.bankDetails }}</div>{% endif %}
+  </div>
+  <div class="sign">
+    <div>For <strong>{{ company.name }}</strong></div>
+    <div class="space"></div>
+    <div>{{ company.signatory or "Authorised signatory" }}</div>
+  </div>
+</div>
+</body>
+</html>

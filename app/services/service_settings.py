@@ -18,6 +18,13 @@ from app.constants.const_settings import (
     SETTING_LIST,
     SETTING_NUMBER,
     SETTING_RULES,
+    SETTING_VALUE_EMPTY,
+    SETTING_VALUE_OFF,
+    SETTING_VALUE_ON,
+    SETTINGS_CHANGED_MANY,
+    SETTINGS_CHANGED_MORE,
+    SETTINGS_CHANGED_ONE,
+    SETTINGS_SUMMARY_MAX_KEYS,
     SettingRule,
 )
 from app.core.auth import Actor
@@ -28,9 +35,6 @@ from app.repositories.repo_settings import SettingRow, SettingsRepositoryInf, Se
 from app.schemas.schema_common import PersonOut
 from app.schemas.schema_settings import LastChangeOut, SettingOut, SettingsOut
 from app.services.service_audit import AuditEntry, AuditServiceInf, changedFields
-
-# Keys named in a one-change summary; more than this and only the count is shown.
-SUMMARY_MAX_KEYS = 3
 
 
 @dataclass(frozen=True)
@@ -205,7 +209,7 @@ def listProblem(rule: SettingRule, value: Any) -> str | None:
 
 def textProblem(rule: SettingRule, value: str) -> str | None:
     if not value.strip():
-        return "Must not be empty"
+        return None if rule.optional else "Must not be empty"
     if rule.maxLength is not None and len(value) > rule.maxLength:
         return f"Must be at most {rule.maxLength} characters"
     if rule.pattern is not None and re.fullmatch(rule.pattern, value) is None:
@@ -213,15 +217,33 @@ def textProblem(rule: SettingRule, value: str) -> str | None:
     return None
 
 
-# "Changed quiet_hours from '21:00-07:00' to '22:00-06:00'", or the keys changed.
+# "Changed quiet hours from 21:00-07:00 to 22:00-06:00", or the settings
+# changed ("Changed 4 settings: a, b, c and 1 more").
 def summaryOf(changes: dict[str, Any]) -> str:
     if len(changes) == 1:
         [(key, change)] = changes.items()
-        return f"Changed {key} from {change['old']!r} to {change['new']!r}"
+        return SETTINGS_CHANGED_ONE.format(
+            name=nameOf(key), old=valueText(change["old"]), new=valueText(change["new"])
+        )
     keys = sorted(changes)
-    named = ", ".join(keys[:SUMMARY_MAX_KEYS])
-    more = len(keys) - SUMMARY_MAX_KEYS
-    return f"Changed {len(keys)} settings: {named}" + (f" and {more} more" if more > 0 else "")
+    names = ", ".join(nameOf(key) for key in keys[:SETTINGS_SUMMARY_MAX_KEYS])
+    more = len(keys) - SETTINGS_SUMMARY_MAX_KEYS
+    summary = SETTINGS_CHANGED_MANY.format(count=len(keys), names=names)
+    return summary + (SETTINGS_CHANGED_MORE.format(more=more) if more > 0 else "")
+
+
+def nameOf(key: str) -> str:
+    return key.replace("_", " ")
+
+
+def valueText(value: Any) -> str:
+    if isinstance(value, bool):
+        return SETTING_VALUE_ON if value else SETTING_VALUE_OFF
+    if value is None or value == "" or value == []:
+        return SETTING_VALUE_EMPTY
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value)
+    return str(value)
 
 
 def settingsOut(rows: Sequence[SettingRow]) -> SettingsOut:
@@ -249,6 +271,7 @@ def settingOut(row: SettingRow) -> SettingOut:
         maxLength=rule.maxLength,
         maxItems=rule.maxItems,
         choices=list(rule.choices),
+        optional=rule.optional,
         updatedAt=setting.updatedAt,
         updatedBy=updatedBy,
     )

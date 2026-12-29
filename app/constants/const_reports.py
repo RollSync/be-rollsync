@@ -54,6 +54,8 @@ ROLL_STATUS_LABELS = MappingProxyType(
         RollStatus.MISSING: "Missing",
     }
 )
+# How a true flag reads in a download (false is left blank).
+YES = "Yes"
 # Rows a sheet holds below its header (Excel's limit is 1,048,576 rows).
 SHEET_MAX_ROWS = 1_048_575
 # A download is built in a temporary file that stays in memory up to this

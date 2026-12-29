@@ -23,18 +23,16 @@ from app.constants.const_holds import (
 )
 from app.constants.const_rolls import MovementType
 from app.constants.const_settings import SETTING_ALERT_HOLD_EXPIRING_HOURS
-from app.core.auth import Actor
+from app.core.auth import SYSTEM_ACTOR
 from app.core.database import transaction
 from app.pkg.utils.text import pluralOf
 from app.pkg.utils.time import nowUtc
 from app.repositories.repo_holds import HoldRepositoryInf
-from app.services.service_audit import AuditEntry, AuditServiceInf
+from app.services.service_audit import AuditEntry, AuditServiceInf, changedFields
 from app.services.service_hold_moves import HoldRollMover, RollsOut
 from app.services.service_hold_notices import HoldEnded, HoldNoticesInf
 from app.services.service_hold_rules import isDue
 from app.services.service_settings import SettingsServiceInf
-
-SYSTEM_ACTOR = Actor(userId=None, ip=None)
 
 
 @dataclass(frozen=True)
@@ -86,6 +84,7 @@ class HoldExpiryService(HoldExpiryServiceInf):
                     at=now,
                 )
             )
+            before = {"status": hold.status, "rolls": len(rollIds)}
             self.mover.closeHold(hold, HoldCloseReason.EXPIRED, now)
             if row is None:
                 continue
@@ -97,6 +96,7 @@ class HoldExpiryService(HoldExpiryServiceInf):
                 entityType=AuditEntity.HOLD,
                 entityId=hold.id,
                 summary=summary,
+                changes=changedFields(before, {"status": hold.status, "rolls": 0}),
             )
             await self.audit.record(SYSTEM_ACTOR, entry)
             await self.notices.expired(HoldEnded(row=row, releasedRolls=len(rollIds), at=now))

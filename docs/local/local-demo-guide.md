@@ -41,6 +41,12 @@ while screen recording.
 | Labels (14) | Thermal labels, one per page: roll number, spec, weight, received date, QR and barcode. From an inward ("Print labels for these N rolls"), an Inventory selection or a roll. Size and copies, a live preview, Download PDF and Print. Sizes and title come from Settings |
 | Phone roll lookup (20) | User menu → **Phone roll lookup**: the phone camera reads a label's barcode or QR (or type the number) and shows the roll; open it or hold it for a customer |
 | My email alerts (33) | Your account → Email alerts: choose which alerts you get (urgent ones are locked on), the daily summary, and "Send me a test email" |
+| Packing (10) | Weigh the rolls of a hold or an Inventory selection on the scale: typed weights saved in one go, the difference from the expected weight shown (warning above **Dispatch weight variance**), a packing sheet in Excel |
+| Dispatch (11, 12) | **New dispatch** from a hold or a selection: customer, invoice number (unique in the financial year), date, transporter, vehicle and LR number. Warnings for weight differences and for the customer's same-spec held rolls left behind. Closes the hold as dispatched; roll pages show the dispatch. Dispatches list with totals, filters, pre-dispatch sheet, dispatch sheet and Excel export. Admins take rolls back or cancel a dispatch, with a reason |
+| Prices (13) | General and customer prices per spec, with dates. Admins add, edit and end them (a fresh 2FA code is asked); staff see them; viewers never see prices anywhere |
+| Offers (21, 22) | A quote for a customer from available rolls, priced from the price list (the customer's own price first). Draft, preview PDF, **Issue** (frozen PDF and a WhatsApp image), **Send** by email with the PDF attached or mark it shared on WhatsApp, cancel, **Hold from offer** (the offer becomes accepted). Issued offers expire by themselves after **Valid until** |
+| Stock sheet | Offers → Stock sheet: available stock by spec, a WhatsApp-ready text to copy, and Excel by spec or by roll. Viewers can see it |
+| Offer letterhead | Settings → Offer letterhead: company name, address, GSTIN, phone, email, bank details, signatory and a logo. Offers can't be issued until company name and GSTIN are filled in |
 | App shell | Sidebar filtered by role (admin, staff, viewer), top bar with the roll lookup |
 
 ### Emails (to the local Mailpit inbox, sent by the worker)
@@ -52,16 +58,19 @@ while screen recording.
 | Test email from RollSync | You press "Send me a test email" on My email alerts (one a minute; sent even in quiet hours) |
 | A hold ends soon | A hold comes within **Alert: hold expiring (hours)** of its end (default 6). Once per hold, and again only if its end is moved. To whoever made the hold, or the admins if that person is inactive |
 | A hold expired | The worker ended a hold and its rolls went back to stock |
+| Offer from your company | **Send** on an issued offer, to the customer's email (or the address typed). The offer PDF is attached. Sent at once, quiet hours don't apply |
 
-The two hold emails are not urgent, so they wait for the end of **quiet hours** (default 21:00–07:00).
+The two hold emails are not urgent, so they wait for the end of **quiet hours** (default 21:00–07:00),
+except "ends soon" for a hold that would end before quiet hours finish: that one goes at once, since
+by morning it would be too late.
 
 There's no welcome email and no password-reset email: the temporary password is shown once on
 screen to the admin.
 
 ### Not built yet
 
-The Overview numbers and the other stock screens (packing, dispatch, offers, reports, counts) show
-"Coming soon", and so do Load and Count on the phone's bottom bar. Low-stock alerts and the daily
+The Overview numbers, Reports and Stock count show "Coming soon", and so do Load and Count on the
+phone's bottom bar. Swapping a held roll for another of the same spec comes with Step 7. Low-stock alerts and the daily
 summary can be chosen on My email alerts but are not sent yet: the features that raise them come
 next.
 
@@ -497,8 +506,9 @@ their emails.
     - Within about two minutes the worker closes it (Expired), its rolls are available, and their
       history says "The hold expired", by System.
     - Mailpit (http://localhost:8026) gets "Hold expired" for whoever made it, and a hold ending
-      within 6 hours gets one "ending soon" email. Both wait for the end of quiet hours: set
-      **Settings → Email → Quiet hours** outside the time you're recording.
+      within 6 hours gets one "ending soon" email. Both wait for the end of quiet hours (unless the
+      hold ends before then: "ending soon" then goes at once): set **Settings → Email → Quiet
+      hours** outside the time you're recording.
 42. **Labels:**
     - On an inward, **Print labels for these N rolls**. The preview shows the real label; change the
       size and copies, then **Download PDF** (one page per label, `rollsync-labels-<today>.pdf`)
@@ -516,6 +526,62 @@ their emails.
 44. **Roles:** a viewer sees Holds and hold details but no buttons, and no Labels. A roll on hold
     can't be written off, and its spec is locked in Edit roll. An inward with a held roll can't be
     cancelled.
+
+### Part 9: prices, offers, packing and dispatch
+
+Do Parts 6 and 8 first (stock, customers). Keep the worker running: it sends offer emails and expires
+offers.
+
+45. **Letterhead** (admin): **Settings → Offer letterhead**, fill in company name, address, GSTIN,
+    phone, email, bank details and signatory; upload a PNG logo (up to 512 KB). Until company name
+    and GSTIN are filled in, offers can be drafted but not issued.
+46. **Prices** (sidebar):
+    - As admin, **Add price**: a general one for BOPP 20 mic (for example ₹182.50/kg), and one for
+      Prime Flexipack only for BOPP Corona 20 mic 1000 mm. Saving asks for a fresh 2FA code.
+    - A second price for the same spec and overlapping dates is refused, under the field.
+    - **Edit** and **Remove** work the same way. Staff see prices but no buttons; a viewer has no
+      Prices page and sees no rates anywhere.
+47. **An offer** (staff): **Offers → New offer**, choose Prime Flexipack.
+    - The available rolls show with their rate and where it came from ("Customer price · …" before
+      "Price list · …"). Rolls on hold aren't offered.
+    - Tick rolls, change a rate if you like (the list rate is kept on the offer), set Valid until,
+      terms and notes. The totals show GST and the grand total.
+    - **Preview** opens the PDF with a DRAFT watermark. Save the draft.
+48. **Issue** the offer: the PDF is frozen (no watermark) and **Download PDF** and **Download image**
+    (one long PNG for WhatsApp) appear. An issued offer can't be edited. If a roll was held by someone
+    in the meantime, Issue names it.
+49. **Send:**
+    - **Email**: to the customer's email or one you type. Mailpit (http://localhost:8026) shows
+      "Offer OF-… from <your company>" with the PDF attached.
+    - **WhatsApp**: share the image yourself, then **Mark as shared on WhatsApp**.
+50. **Hold from offer**: on the offer, **Hold from offer** with some of its rolls. The hold shows "From
+    offer OF-…" and the offer becomes **Accepted**. Rolls not on the offer, another customer, or a
+    cancelled or expired offer are refused.
+51. **Expiry**: an issued or sent offer past Valid until is marked **Expired** by the worker within
+    the hour. **Cancel** an offer with a reason.
+52. **Stock sheet**: Offers → **Stock sheet**: available stock by spec, **Copy as text** (for
+    WhatsApp), and Excel by spec or by roll. A viewer can open it but not the offers.
+53. **Packing**: on the hold from step 50, **Pack**. Type the scale weights, **Save weights**: the difference
+    from the expected weight shows, in amber above **Settings → Holds & dispatch → Dispatch weight
+    variance**. **Download packing sheet** gives the Excel. Two people saving the same rolls get "changed
+    by someone else" with their typed weights kept.
+54. **Dispatch**: on the hold, **Dispatch** (or tick rolls on Inventory → **Dispatch**).
+    - Fill in the invoice number, date, transporter, vehicle and LR number. A held roll of the same
+      spec for this customer left out is pointed out.
+    - **Download pre-dispatch sheet** works before you dispatch. **Dispatch** closes the hold as dispatched, the
+      rolls show **Dispatched** in Inventory, and their pages show the dispatch card and history.
+    - The same invoice number again in this financial year is refused under the field.
+    - A roll held for another customer: staff are refused; an admin can go ahead with a reason.
+55. **Dispatches** (sidebar): totals, filters by customer, transporter and dates, the dispatch sheet
+    and **Export to Excel**. Open one for **Download sheet**. As admin: **Take rolls back** (some go
+    back to stock) and **Cancel dispatch** (all of them), each with a reason. Staff see neither button.
+    After a cancel, rolls taken back earlier still say **Taken back** with their date and reason; the
+    rest say **Cancelled**. Invoice and vehicle numbers are saved in capitals however they're typed.
+    The hold the rolls came from lists them under **Rolls that left the hold**, with the dispatch, the
+    buyer and the weight.
+56. **Audit log**: filter by area Dispatch, Price and Offer to see each action. Edits and status
+    changes show before → after (status, rolls still out, how an offer was sent); an entry that
+    needed a reason shows it. Prices are named by spec and rate.
 
 ---
 

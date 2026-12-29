@@ -6,17 +6,20 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from jinja2 import TemplateError
 
 from app.constants.const_notify import CHANNEL_EMAIL
 from app.constants.const_settings import SETTING_EMAIL_FROM
-from app.pkg.mail.mailer import EmailMessage, MailDeliveryError, Mailer
+from app.pkg.files.file_store import FileNotStored, FileStore, FileStoreError
+from app.pkg.mail.mailer import EmailAttachment, EmailMessage, MailDeliveryError, Mailer
 from app.pkg.templates.renderer import TemplateRenderer
 from app.services.service_settings import SettingsServiceInf
 
+# The payload entry listing stored files to attach: [{key, fileName, mediaType}].
+ATTACHMENTS_KEY = "attachments"
 EMAIL_TEXT_TEMPLATE = "email/{template}.txt"
 EMAIL_HTML_TEMPLATE = "email/{template}.html"
 
@@ -65,6 +68,8 @@ class ChannelSenderInf(ABC):
 class EmailSenderDependencies:
     mailer: Mailer
     renderer: TemplateRenderer
+    # where attached files are read from
+    files: FileStore
     settings: SettingsServiceInf
     appUrl: str
 
@@ -75,6 +80,7 @@ class EmailSender(ChannelSenderInf):
     def __init__(self, deps: EmailSenderDependencies) -> None:
         self.mailer = deps.mailer
         self.renderer = deps.renderer
+        self.files = deps.files
         self.settings = deps.settings
         self.appUrl = deps.appUrl
         self.fromAddress: str | None = None
@@ -87,6 +93,9 @@ class EmailSender(ChannelSenderInf):
         if self.fromAddress is None:
             raise ChannelSendError("The email sender was not prepared", permanent=False)
         email = self.render(message, self.fromAddress)
+        attachments = await self.attachmentsOf(message)
+        if attachments:
+            email = replace(email, attachments=attachments)
         try:
             receipt = await self.mailer.send(email)
         except MailDeliveryError as err:
@@ -108,6 +117,27 @@ class EmailSender(ChannelSenderInf):
         return EmailMessage(
             sender=sender, to=message.toAddress, subject=message.subject, text=text, html=html
         )
+
+    # The stored files the payload lists. A file gone from storage is
+    # permanent; storage failing may work later.
+    async def attachmentsOf(self, message: OutboundMessage) -> tuple[EmailAttachment, ...]:
+        attachments = []
+        for listed in message.payload.get(ATTACHMENTS_KEY, ()):
+            try:
+                stored = await self.files.open(listed["key"])
+                content = b"".join([chunk async for chunk in stored.chunks()])
+            except FileNotStored as err:
+                raise ChannelSendError(
+                    f"Attachment {listed['key']} is gone", permanent=True
+                ) from err
+            except FileStoreError as err:
+                raise ChannelSendError(f"Attachment unreadable: {err}", permanent=False) from err
+            attachments.append(
+                EmailAttachment(
+                    fileName=listed["fileName"], mediaType=listed["mediaType"], content=content
+                )
+            )
+        return tuple(attachments)
 
 
 # The senders of one dispatch run, by channel.

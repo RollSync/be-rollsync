@@ -21,8 +21,7 @@ from app.constants.const_audit import (
 from app.constants.const_holds import (
     HOLD_AUDITED_FIELDS,
     HOLD_CREATED_SUMMARY,
-    HOLD_CUSTOMER_INACTIVE,
-    HOLD_CUSTOMER_NOT_FOUND,
+    HOLD_CUSTOMER,
     HOLD_EXPIRY_ADMIN_ONLY,
     HOLD_MAX_ROLLS,
     HOLD_NOT_FOUND,
@@ -54,11 +53,13 @@ from app.schemas.schema_holds import (
     HoldUpdateIn,
 )
 from app.services.service_audit import AuditEntry, AuditServiceInf, changedFields
+from app.services.service_customer_check import activeCustomer
 from app.services.service_hold_expiry import HoldExpiryServiceInf
 from app.services.service_hold_moves import HoldRollMover, RollsIn, RollsOut
 from app.services.service_hold_notices import HoldNoticesInf
 from app.services.service_hold_rules import ExpiryChoice, HoldClock, HoldPolicy, clockOf
 from app.services.service_holds import HoldServiceInf
+from app.services.service_offer_acceptance import OfferAcceptance, OfferAccepted, OfferHolding
 from app.services.service_settings import SettingsServiceInf
 
 
@@ -74,6 +75,8 @@ class HoldChangeServiceDependencies:
     audit: AuditServiceInf
     settings: SettingsServiceInf
     policy: HoldPolicy
+    # holds made from an offer
+    acceptance: OfferAcceptance
     zone: ZoneInfo
 
 
@@ -140,11 +143,13 @@ class HoldChangeService(HoldChangeServiceInf):
         self.audit = deps.audit
         self.settings = deps.settings
         self.policy = deps.policy
+        self.acceptance = deps.acceptance
         self.zone = deps.zone
 
-    # Raises ValidationError (expiry, target date, customer), RollsUnavailable
-    # (data.rolls: each roll that can't be held, and why). A retry with the
-    # same clientRequestId returns the hold it made.
+    # Raises ValidationError (expiry, target date, customer, an offer that
+    # can't be held from), RollsUnavailable (data.rolls: each roll that can't
+    # be held, and why). A hold made from an offer marks it accepted. A retry
+    # with the same clientRequestId returns the hold it made.
     async def createHold(self, context: AuthContext, body: HoldCreateIn) -> HoldDetailOut:
         async with transaction(self.session):
             existing = await self.holds.byClientRequest(body.clientRequestId)
@@ -156,11 +161,17 @@ class HoldChangeService(HoldChangeServiceInf):
         choice = ExpiryChoice(body.expiresAt, context.can(Permission.EXTEND_HOLDS))
         self.policy.ensureExpiry(choice, clock)
         self.policy.ensureTarget(body.targetDispatchDate, clock)
-        customer = await self.activeCustomer(body.customerId)
+        customer = await activeCustomer(self.customers, body.customerId, HOLD_CUSTOMER)
+        offer = (
+            await self.acceptance.lockOffer(OfferHolding(body.offerId, customer.id, body.rollIds))
+            if body.offerId is not None
+            else None
+        )
         await self.expireHoldsOf(body.rollIds, clock.now)
         hold = await self.holds.add(
             Hold(
                 customerId=customer.id,
+                offerId=body.offerId,
                 expiresAt=body.expiresAt,
                 targetDispatchDate=body.targetDispatchDate,
                 notes=body.notes or None,
@@ -169,6 +180,8 @@ class HoldChangeService(HoldChangeServiceInf):
             )
         )
         await self.mover.holdRolls(RollsIn(hold, body.rollIds, context.userId))
+        if offer is not None:
+            await self.acceptance.accept(OfferAccepted(offer, hold, context, clock.now))
         summary = pluralOf(
             len(body.rollIds), HOLD_CREATED_SUMMARY, customer=customer.name, holdNo=hold.holdNo
         )
@@ -195,7 +208,8 @@ class HoldChangeService(HoldChangeServiceInf):
                 holdNo=hold.holdNo,
                 customer=await self.nameOf(hold),
             )
-            await self.record(HoldRecord(context, hold, ACTION_HOLD_ADD_ROLLS, summary))
+            changes = changedFields({"rolls": len(held)}, {"rolls": len(held) + len(body.rollIds)})
+            await self.record(HoldRecord(context, hold, ACTION_HOLD_ADD_ROLLS, summary, changes))
         return await self.reads.getHold(context, hold.id)
 
     # Release the sent rolls, or all; the hold closes when none are left.
@@ -211,6 +225,7 @@ class HoldChangeService(HoldChangeServiceInf):
             if strangers:
                 reason = pluralOf(len(strangers), HOLD_ROLLS_NOT_IN_HOLD)
                 raise ValidationError.ofField("rollIds", reason)
+            before = {"status": hold.status, "rolls": len(held)}
             now = nowUtc()
             await self.mover.releaseRolls(
                 RollsOut(hold, chosen, MovementType.RELEASE, context.userId, body.reason, now)
@@ -227,7 +242,15 @@ class HoldChangeService(HoldChangeServiceInf):
                 customer=await self.nameOf(hold),
                 reason=body.reason,
             )
-            record = HoldRecord(context, hold, ACTION_HOLD_RELEASE, summary, reason=body.reason)
+            after = {"status": hold.status, "rolls": len(held) - len(chosen)}
+            record = HoldRecord(
+                context,
+                hold,
+                ACTION_HOLD_RELEASE,
+                summary,
+                changes=changedFields(before, after),
+                reason=body.reason,
+            )
             await self.record(record)
         return await self.reads.getHold(context, hold.id)
 
@@ -281,15 +304,6 @@ class HoldChangeService(HoldChangeServiceInf):
         ConflictError.ensureCurrent(hold.version, version)
         self.policy.ensureOpen(hold, nowUtc())
         return hold
-
-    # Raises ValidationError (field customerId) for a missing or inactive customer.
-    async def activeCustomer(self, customerId: int) -> Customer:
-        customer = await self.customers.getById(customerId)
-        if customer is None:
-            raise ValidationError.ofField("customerId", HOLD_CUSTOMER_NOT_FOUND)
-        if not customer.isActive:
-            raise ValidationError.ofField("customerId", HOLD_CUSTOMER_INACTIVE)
-        return customer
 
     # End the due holds these rolls are still in, so they can be held again.
     async def expireHoldsOf(self, rollIds: Sequence[int], now: datetime) -> None:

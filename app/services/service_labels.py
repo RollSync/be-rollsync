@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants.const_files import PDF_MEDIA_TYPE
 from app.constants.const_labels import (
     LABEL_BARCODE_MODULES,
     LABEL_BASE_HEIGHT_MM,
@@ -45,8 +46,6 @@ from app.pkg.utils.time import nowUtc
 from app.repositories.repo_rolls import RollRepositoryInf, RollRow
 from app.schemas.schema_labels import LabelPrintIn, LabelRulesOut, LabelSizeOut
 from app.services.service_settings import SettingsServiceInf
-
-PDF_MEDIA_TYPE = "application/pdf"
 
 
 @dataclass(frozen=True)

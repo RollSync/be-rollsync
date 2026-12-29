@@ -5,6 +5,8 @@
 from enum import StrEnum
 from types import MappingProxyType
 
+from app.constants.const_customers import CustomerMessages
+
 
 class HoldStatus(StrEnum):
     ACTIVE = "active"
@@ -15,12 +17,14 @@ class HoldStatus(StrEnum):
 class HoldCloseReason(StrEnum):
     RELEASED = "released"
     EXPIRED = "expired"
+    DISPATCHED = "dispatched"
 
 
 # Why a roll left a hold (hold_items.release_reason).
 class HoldItemRelease(StrEnum):
     RELEASED = "released"
     EXPIRED = "expired"
+    DISPATCHED = "dispatched"
 
 
 # The Holds tabs: every active hold, active holds ending before midnight
@@ -57,9 +61,10 @@ HOLD_NOT_FOUND = "Hold not found"
 HOLD_CLOSED = "This hold is closed"
 HOLD_EXPIRED = "This hold has expired and is being released"
 HOLD_TARGET_IN_PAST = "Choose today or a later date"
-HOLD_DATES_REVERSED = "The end date is before the start date"
-HOLD_CUSTOMER_NOT_FOUND = "Customer not found"
-HOLD_CUSTOMER_INACTIVE = "This customer is inactive, so rolls can't be held for them"
+HOLD_CUSTOMER = CustomerMessages(
+    notFound="Customer not found",
+    inactive="This customer is inactive, so rolls can't be held for them",
+)
 HOLD_EXPIRY_IN_PAST = "Choose a time in the future"
 HOLD_EXPIRY_TOO_LATE = "Only an admin can hold for longer than {days} days"
 HOLD_EXPIRY_REQUIRED = "Only an admin can hold without an expiry"

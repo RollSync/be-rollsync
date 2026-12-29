@@ -265,7 +265,7 @@ async def testTheListHasTabsCountsTotalsAndFilters(
     backwards = await staffClient.get(
         HOLDS, params={"targetFrom": target, "targetTo": "2020-01-01"}
     )
-    assert fieldErrors(backwards) == {"targetTo": "The end date is before the start date"}
+    assert fieldErrors(backwards) == {"targetTo": "Must be on or after the start date"}
     newest = await listHolds(staffClient, sort="createdAt", order="desc")
     assert newest["items"][0]["id"] == later["id"]
     options = (

@@ -62,7 +62,8 @@ class HoldNotices(HoldNoticesInf):
         self.notify = deps.notify
 
     # Opens the hold's ending-soon alert and tells its people; False (and
-    # nothing sent) when the alert is already open.
+    # nothing sent) when the alert is already open. The warning is useless once
+    # the hold ends, so a hold ending in quiet hours is warned about at once.
     async def endingSoon(self, row: HoldRow) -> bool:
         hold = row.hold
         if hold.expiresAt is None:
@@ -82,7 +83,14 @@ class HoldNotices(HoldNoticesInf):
             holdId=hold.id, expiresAt=formatRfc3339(hold.expiresAt)
         )
         payload = payloadOf(row) | {"expiresAt": formatRfc3339(hold.expiresAt)}
-        notice = Notice(KIND_HOLD_EXPIRING, TEMPLATE_HOLD_EXPIRING, subject, eventKey, payload)
+        notice = Notice(
+            KIND_HOLD_EXPIRING,
+            TEMPLATE_HOLD_EXPIRING,
+            subject,
+            eventKey,
+            payload,
+            expiresAt=hold.expiresAt,
+        )
         await self.send(row, notice)
         return True
 

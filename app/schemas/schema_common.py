@@ -2,6 +2,7 @@
 # checked string types every area uses.
 
 import re
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import (
@@ -77,6 +78,10 @@ SixDigitCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r
 Version = Annotated[int, Field(gt=0)]
 # Why someone did something (required where it is asked for).
 Reason = Annotated[ShortText, StringConstraints(min_length=1)]
+# A weight typed in kg: more than 0, two decimals (NUMERIC(9, 2)).
+Kilograms = Annotated[Decimal, Field(gt=0, max_digits=9, decimal_places=2)]
+# A rate in rupees per kg before GST: more than 0, two decimals (NUMERIC(10, 2)).
+RupeesPerKg = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=2)]
 
 
 def uniqueIds(ids: list[int]) -> list[int]:

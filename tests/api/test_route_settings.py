@@ -50,7 +50,7 @@ async def testAdminSavesSeveralSettingsAtOnce(
         "SELECT summary, changes FROM audit_log WHERE action = 'settings.update'"
     )
     assert len(audit) == 1
-    assert audit[0]["summary"] == "Changed 2 settings: hold_default_days, quiet_hours"
+    assert audit[0]["summary"] == "Changed 2 settings: hold default days, quiet hours"
     assert "ocr_enabled" not in audit[0]["changes"]
 
 

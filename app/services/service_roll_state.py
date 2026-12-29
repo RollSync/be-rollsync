@@ -29,13 +29,15 @@ from app.models.model_inwards import Roll, RollMovement
 
 
 # A status move of one roll: its type, who made it (None = the system), why,
-# and the hold it is about (hold, release, expire).
+# the hold it is about (hold, release, expire, or the hold a dispatched roll
+# left) and the dispatch (dispatch, return).
 @dataclass(frozen=True)
 class RollMove:
     type: MovementType
     userId: int | None
     reason: str | None
     holdId: int | None = None
+    dispatchId: int | None = None
 
 
 # The fields a caller may change in a roll now, whether a reason is needed,
@@ -68,6 +70,7 @@ class RollStateMachine:
             userId=move.userId,
             reason=move.reason,
             holdId=move.holdId,
+            dispatchId=move.dispatchId,
         )
         roll.status = transition.toStatus.value
         return movement

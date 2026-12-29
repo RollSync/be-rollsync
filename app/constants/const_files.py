@@ -26,6 +26,10 @@ DEFAULT_FILE_STEM = "upload"
 class FileType(StrEnum):
     XLSX = ".xlsx"
     CSV = ".csv"
+    PDF = ".pdf"
+    PNG = ".png"
+    JPG = ".jpg"
+    JPEG = ".jpeg"
 
 
 # How each kind of file is sent back (Content-Type, by its extension), and anything else.
@@ -33,17 +37,34 @@ FILE_MEDIA_TYPES = MappingProxyType(
     {
         FileType.XLSX.value: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         FileType.CSV.value: "text/csv",
+        FileType.PDF.value: "application/pdf",
+        FileType.PNG.value: "image/png",
+        FileType.JPG.value: "image/jpeg",
+        FileType.JPEG.value: "image/jpeg",
     }
 )
 DEFAULT_MEDIA_TYPE = "application/octet-stream"
+PDF_MEDIA_TYPE = FILE_MEDIA_TYPES[FileType.PDF.value]
 
-# The first bytes of every .xlsx (it is a zip file).
-XLSX_SIGNATURE = b"PK\x03\x04"
+# What each kind of file starts with (an .xlsx is a zip file; a CSV file is
+# checked for NUL bytes instead).
+JPEG_SIGNATURE = b"\xff\xd8\xff"
+FILE_SIGNATURES = MappingProxyType(
+    {
+        FileType.XLSX: b"PK\x03\x04",
+        FileType.PDF: b"%PDF-",
+        FileType.PNG: b"\x89PNG\r\n\x1a\n",
+        FileType.JPG: JPEG_SIGNATURE,
+        FileType.JPEG: JPEG_SIGNATURE,
+    }
+)
 # Text never holds a NUL byte: one near the start means a binary file renamed .csv.
 NUL_BYTE = b"\x00"
 
 # Folders inside the file storage, one per kind of record.
 FOLDER_INWARDS = "inwards"
+FOLDER_OFFERS = "offers"
+FOLDER_LETTERHEAD = "letterhead"
 # S3 uploads go in parts of this size (S3's smallest part is 5 MB), at most this
 # many parts at once, so an upload holds at most 16 MB in memory.
 S3_PART_BYTES = 8 * BYTES_PER_MB

@@ -3,9 +3,11 @@
 # dead, expired, leased rows).
 
 import json
+import tempfile
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -16,6 +18,7 @@ from app.core.database import Database, transaction
 from app.core.logs import getLogger
 from app.dependencies.deps_common import getNotifyService
 from app.dependencies.deps_notify import SendingKit, buildOutboxService, buildTemplateRenderer
+from app.pkg.files.local_file_store import LocalFileStore
 from app.pkg.mail.fake_mailer import FakeMailer
 from app.pkg.mail.mailer import EmailMessage, MailDeliveryError, Mailer, MailReceipt
 from app.services.service_notify import Notice, Recipient
@@ -73,6 +76,7 @@ async def dispatch(database: Database, mailer: Mailer) -> DispatchReport:
     kit = SendingKit(
         mailer=mailer,
         renderer=buildTemplateRenderer("Asia/Kolkata"),
+        fileStore=LocalFileStore(Path(tempfile.gettempdir()) / "rollsync-outbox-test", 1024),
         appUrl="https://rollsync.example",
         logger=getLogger("test.outbox"),
     )
@@ -255,19 +259,40 @@ async def testTheSameNoticeIsQueuedOnce(
     assert await queue(database, settings, recipient, sameTwice) == [1, 0]
 
 
-async def testQuietHoursHoldBackOnlyNonUrgentKinds(
-    database: Database, settings: Settings, db: DbProbe, user: SeededUser
-) -> None:
+# Quiet hours from an hour ago to an hour ahead; returns when they end.
+async def quietNow(db: DbProbe, settings: Settings) -> datetime:
     local = datetime.now(ZoneInfo(settings.timezone))
     start, end = local - timedelta(hours=1), local + timedelta(hours=1)
     window = f"{start:%H:%M}-{end:%H:%M}"
     await db.execute(
         "UPDATE app_settings SET value = to_jsonb($1::text) WHERE key = 'quiet_hours'", window
     )
+    return end.replace(second=0, microsecond=0)
+
+
+async def testQuietHoursHoldBackOnlyNonUrgentKinds(
+    database: Database, settings: Settings, db: DbProbe, user: SeededUser
+) -> None:
+    end = await quietNow(db, settings)
     recipient = Recipient(userId=user.id, email=user.email)
     await queue(database, settings, recipient, [notice("digest", "d"), notice("security", "s")])
     rows = await db.fetch("SELECT kind, next_attempt_at FROM notification_outbox ORDER BY kind")
     held, urgent = rows[0]["next_attempt_at"], rows[1]["next_attempt_at"]
-    expectedEnd = end.replace(second=0, microsecond=0)
-    assert held == expectedEnd
+    assert held == end
     assert urgent <= datetime.now(UTC)
+
+
+async def testANoticeUselessByTheEndOfQuietHoursGoesAtOnce(
+    database: Database, settings: Settings, db: DbProbe, user: SeededUser
+) -> None:
+    end = await quietNow(db, settings)
+    recipient = Recipient(userId=user.id, email=user.email)
+    soon = replace(notice("digest", "soon"), expiresAt=end - timedelta(minutes=30))
+    later = replace(notice("digest", "later"), expiresAt=end + timedelta(hours=3))
+    await queue(database, settings, recipient, [soon, later])
+    rows = await db.fetch(
+        "SELECT dedupe_key, next_attempt_at FROM notification_outbox ORDER BY next_attempt_at"
+    )
+    assert rows[0]["next_attempt_at"] <= datetime.now(UTC)
+    assert "soon" in rows[0]["dedupe_key"]
+    assert rows[1]["next_attempt_at"] == end

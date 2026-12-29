@@ -22,6 +22,8 @@ from app.core.config import Settings
 from app.core.logs import AppLogger
 from app.dependencies.deps_aws import buildAwsClient
 from app.dependencies.deps_common import DbSession, getNotifyService, getSettingsService
+from app.dependencies.deps_files import buildFileStore
+from app.pkg.files.file_store import FileStore
 from app.pkg.mail.fake_mailer import FakeMailer
 from app.pkg.mail.mailer import Mailer
 from app.pkg.mail.ses_mailer import SesMailer
@@ -58,6 +60,7 @@ TEMPLATES_PATH = Path(__file__).resolve().parent.parent / TEMPLATES_FOLDER
 class SendingKit:
     mailer: Mailer
     renderer: TemplateRenderer
+    fileStore: FileStore
     appUrl: str
     logger: AppLogger
 
@@ -97,6 +100,7 @@ def buildSendingKit(settings: Settings, logger: AppLogger) -> SendingKit:
     return SendingKit(
         mailer=buildMailer(settings),
         renderer=buildTemplateRenderer(settings.timezone),
+        fileStore=buildFileStore(settings),
         appUrl=settings.publicUrl,
         logger=logger,
     )
@@ -108,6 +112,7 @@ def buildChannelRegistry(session: AsyncSession, kit: SendingKit) -> ChannelRegis
         EmailSenderDependencies(
             mailer=kit.mailer,
             renderer=kit.renderer,
+            files=kit.fileStore,
             settings=getSettingsService(session),
             appUrl=kit.appUrl,
         )
