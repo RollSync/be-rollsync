@@ -1,0 +1,10 @@
+The hourly stock check found {{ rolls }} whose status doesn't agree with the rest of the records:
+{% for item in issues %}
+- {{ item.rollNo }} ({{ item.status }}): {{ item.issue }}{% endfor %}{% if more %}
+- and {{ more }} more{% endif %}
+
+Nothing was changed. Please look at these rolls in the audit log:
+{{ appUrl }}/audit-log
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

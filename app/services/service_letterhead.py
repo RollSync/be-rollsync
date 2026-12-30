@@ -1,6 +1,6 @@
-# The letterhead printed on offers: the company settings and the logo. Offers
-# can't be issued while the company name or GSTIN is empty. The logo is one
-# small file kept under LOGO_KEY; uploading replaces it.
+# The letterhead printed on offers and claim sheets: the company settings and
+# the logo. Neither is made while the company name or GSTIN is empty. The logo
+# is one small file kept under LOGO_KEY; uploading replaces it.
 
 import base64
 from abc import ABC, abstractmethod
@@ -39,7 +39,7 @@ from app.constants.const_settings import (
 )
 from app.core.auth import Actor
 from app.core.database import transaction
-from app.core.errors.domain import ResourceNotFound
+from app.core.errors.domain import ResourceNotFound, ValidationError
 from app.core.response.factory import FileDownload
 from app.schemas.schema_offers import LetterheadStateOut
 from app.services.service_audit import AuditEntry, AuditServiceInf
@@ -91,6 +91,9 @@ class LetterheadServiceInf(ABC):
     async def letterhead(self) -> Letterhead: ...
 
     @abstractmethod
+    async def readyLetterhead(self, message: str) -> Letterhead: ...
+
+    @abstractmethod
     async def logo(self) -> FileDownload: ...
 
     @abstractmethod
@@ -133,6 +136,14 @@ class LetterheadService(LetterheadServiceInf):
             signatory=texts[SETTING_OFFER_SIGNATORY],
             logo=await self.storedLogo(),
         )
+
+    # The letterhead to print. Raises ValidationError with the message, the
+    # fields still empty filled in as {fields}.
+    async def readyLetterhead(self, message: str) -> Letterhead:
+        state = await self.state()
+        if not state.ready:
+            raise ValidationError(message.format(fields=" and ".join(state.missing)))
+        return await self.letterhead()
 
     # Raises ResourceNotFound when no logo was uploaded.
     async def logo(self) -> FileDownload:

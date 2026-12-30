@@ -28,3 +28,15 @@ OFFER_EXPIRY_INTERVAL_MINUTES = 60
 # every 15 minutes.
 JOB_LOAD_ABANDON = "loadAbandon"
 LOAD_ABANDON_INTERVAL_MINUTES = 15
+
+# The hourly checks: low stock and the integrity check.
+JOB_STOCK_ALERTS = "stockAlerts"
+STOCK_ALERTS_INTERVAL_MINUTES = 60
+
+# The daily summary email (sent once, soon after digest_time).
+JOB_DIGEST = "digest"
+
+# The month-end stock snapshot, looked for every night.
+JOB_STOCK_SNAPSHOT = "stockSnapshot"
+STOCK_SNAPSHOT_HOUR = 0
+STOCK_SNAPSHOT_MINUTE = 20

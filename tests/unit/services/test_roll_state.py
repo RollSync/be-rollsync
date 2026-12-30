@@ -3,6 +3,7 @@
 
 import pytest
 
+from app.constants.const_auth import MfaMode
 from app.constants.const_roll_edits import SPEC_LOCKED_NOTE
 from app.constants.const_rolls import ROLL_TRANSITIONS, MovementType, RollNumberMode, RollStatus
 from app.core.auth import AuthContext, SessionStage
@@ -36,6 +37,7 @@ def contextFor(role: Role) -> AuthContext:
         mfaEnabled=False,
         mfaVerifiedAt=None,
         ip=None,
+        mfaMode=MfaMode.ADMINS,
     )
 
 

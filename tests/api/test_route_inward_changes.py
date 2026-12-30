@@ -61,14 +61,21 @@ async def testADeliveryShowsWhatTheCallerMayChange(
 ) -> None:
     received = await receive(staffClient, masters["mill"])
     assert received["version"] == 1
-    assert received["actions"] == {"edit": True, "cancel": False, "touchedRolls": None}
+    assert received["actions"] == {
+        "edit": True,
+        "cancel": False,
+        "touchedRolls": None,
+        "reconcile": True,
+    }
+    assert received["reconStatus"] == "none"
     assert (await inward(adminClient, received["id"]))["actions"] == {
         "edit": True,
         "cancel": True,
         "touchedRolls": 0,
+        "reconcile": True,
     }
     viewer = (await inward(viewerClient, received["id"]))["actions"]
-    assert viewer == {"edit": False, "cancel": False, "touchedRolls": None}
+    assert viewer == {"edit": False, "cancel": False, "touchedRolls": None, "reconcile": False}
 
 
 async def testCorrectingTheDetails(
@@ -146,7 +153,12 @@ async def testCancellingRemovesTheRolls(
         2,
     )
     assert cancelled["cancelledBy"]["fullName"]
-    assert cancelled["actions"] == {"edit": False, "cancel": False, "touchedRolls": None}
+    assert cancelled["actions"] == {
+        "edit": False,
+        "cancel": False,
+        "touchedRolls": None,
+        "reconcile": False,
+    }
     assert await db.fetchval("SELECT count(*) FROM rolls") == 0
     again = await cancel(adminClient, received["id"])
     assert again.json()["message"] == "This inward is cancelled"
@@ -172,7 +184,7 @@ async def testAnInwardWhoseRollsMovedCanNotBeCancelled(
     )
     assert writeOff.status_code == 200
     actions = (await inward(adminClient, received["id"]))["actions"]
-    assert actions == {"edit": True, "cancel": False, "touchedRolls": 1}
+    assert actions == {"edit": True, "cancel": False, "touchedRolls": 1, "reconcile": True}
     refused = await cancel(adminClient, received["id"])
     assert refused.status_code == 400
     assert refused.json()["message"] == (

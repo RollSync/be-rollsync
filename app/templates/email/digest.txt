@@ -1,0 +1,36 @@
+{{ greeting }} {{ headline }}
+
+AVAILABLE STOCK BY FILM (held rolls not included)
+{% for row in films %}{{ row.film }}: {{ row.kg }} kg, {{ row.rolls }} rolls
+{% endfor %}Total available: {{ filmsTotal.kg }} kg, {{ filmsTotal.rolls }} rolls
+
+HOLDS ENDING TODAY ({{ holdsNote }})
+{% for hold in holdsEnding %}{{ hold.holdNo }} {{ hold.customer }}: {{ hold.rolls }}, {{ hold.kg }} kg, ends {{ hold.at }}
+{% else %}None
+{% endfor %}
+
+YESTERDAY'S DISPATCHES ({{ dispatchesNote }})
+{% for item in dispatches %}{{ item.dispatchNo }} {{ item.customer }} ({{ item.invoiceNo }}): {{ item.rolls }}, {{ item.kg }} kg
+{% else %}None
+{% endfor %}{% if dispatches %}Total: {{ dispatchesTotal.rolls }}, {{ dispatchesTotal.kg }} kg
+{% endif %}
+
+YESTERDAY'S RECEIVING
+{% for item in inwards %}{{ item.inwardNo }} {{ item.supplier }}{% if item.invoiceNo %} ({{ item.invoiceNo }}){% endif %}: {{ item.rolls }}, {{ item.kg }} kg. {{ item.recon }}
+{% else %}None
+{% endfor %}{{ reconsLine }}{% if countsLine %} {{ countsLine }}{% endif %}
+
+
+LOW STOCK (free stock only)
+{% for item in lowStock %}{{ item.spec }}: {{ item.free }}, {{ item.level }}
+{% else %}Nothing is low.
+{% endfor %}
+
+Figures as of {{ figuresAt }}. Live numbers are in the app:
+{{ appUrl }}
+
+You get this email because the daily summary is on for your account. Change what you get:
+{{ appUrl }}/account/notifications
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

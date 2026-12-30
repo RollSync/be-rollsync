@@ -1,0 +1,47 @@
+{% extends "email/_layout.html" %}
+{% block brand %}RollSync <span style="float:right;font-weight:normal;font-size:13px;color:#5b636d;">Daily summary · {{ longDay }}</span>{% endblock %}
+{% block body %}
+{% set th = "text-align:left;font-weight:normal;color:#5b636d;padding:6px 0;border-bottom:1px solid #d8dce1;" %}
+{% set td = "padding:6px 0;border-bottom:1px solid #eceef1;" %}
+{% set num = "text-align:right;white-space:nowrap;" %}
+{% set head = "margin:20px 0 6px;font-size:14px;font-weight:bold;" %}
+{% set note = "float:right;font-weight:normal;color:#5b636d;font-size:13px;" %}
+<p style="margin:0 0 8px;">{{ greeting }} {{ headline }}</p>
+
+<p style="{{ head }}">Available stock by film <span style="{{ note }}">Held rolls not included</span></p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;">
+<tr><th style="{{ th }}">Film</th><th style="{{ th }}{{ num }}">Net wt (kg)</th><th style="{{ th }}{{ num }}">Rolls</th></tr>
+{% for row in films %}<tr><td style="{{ td }}">{{ row.film }}</td><td style="{{ td }}{{ num }}">{{ row.kg }}</td><td style="{{ td }}{{ num }}">{{ row.rolls }}</td></tr>
+{% endfor %}<tr><td style="padding:6px 0;font-weight:bold;">Total available</td><td style="padding:6px 0;font-weight:bold;{{ num }}">{{ filmsTotal.kg }}</td><td style="padding:6px 0;font-weight:bold;{{ num }}">{{ filmsTotal.rolls }}</td></tr>
+</table>
+
+<p style="{{ head }}">Holds ending today <span style="{{ note }}">{{ holdsNote }}</span></p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;">
+{% for hold in holdsEnding %}<tr><td style="{{ td }}">{{ hold.holdNo }}</td><td style="{{ td }}">{{ hold.customer }}</td><td style="{{ td }}{{ num }}">{{ hold.rolls }} · {{ hold.kg }} kg</td><td style="{{ td }}{{ num }}color:#9a6700;">{{ hold.at }}</td></tr>
+{% else %}<tr><td style="{{ td }}color:#5b636d;">No holds end today.</td></tr>
+{% endfor %}</table>
+
+<p style="{{ head }}">Yesterday’s dispatches <span style="{{ note }}">{{ dispatchesNote }}</span></p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;">
+{% for item in dispatches %}<tr><td style="{{ td }}">{{ item.dispatchNo }}</td><td style="{{ td }}">{{ item.customer }}</td><td style="{{ td }}color:#5b636d;">{{ item.invoiceNo }}</td><td style="{{ td }}{{ num }}">{{ item.rolls }}</td><td style="{{ td }}{{ num }}">{{ item.kg }} kg</td></tr>
+{% else %}<tr><td style="{{ td }}color:#5b636d;">Nothing was dispatched.</td></tr>
+{% endfor %}{% if dispatches %}<tr><td colspan="3" style="padding:6px 0;font-weight:bold;">Total</td><td style="padding:6px 0;font-weight:bold;{{ num }}">{{ dispatchesTotal.rolls }}</td><td style="padding:6px 0;font-weight:bold;{{ num }}">{{ dispatchesTotal.kg }} kg</td></tr>{% endif %}
+</table>
+
+<p style="{{ head }}">Yesterday’s receiving</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;">
+{% for item in inwards %}<tr><td style="{{ td }}">{{ item.inwardNo }}</td><td style="{{ td }}">{{ item.supplier }}{% if item.invoiceNo %} · {{ item.invoiceNo }}{% endif %}</td><td style="{{ td }}{{ num }}">{{ item.rolls }} · {{ item.kg }} kg</td><td style="{{ td }}{{ num }}color:#5b636d;">{{ item.recon }}</td></tr>
+{% else %}<tr><td style="{{ td }}color:#5b636d;">Nothing was received.</td></tr>
+{% endfor %}</table>
+<p style="margin:8px 0 0;color:#5b636d;">{{ reconsLine }}{% if countsLine %} {{ countsLine }}{% endif %}</p>
+
+<p style="{{ head }}">Low stock <span style="{{ note }}">Free stock only</span></p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;">
+{% for item in lowStock %}<tr><td style="{{ td }}">{{ item.spec }}</td><td style="{{ td }}{{ num }}color:#9a6700;">{{ item.free }}</td><td style="{{ td }}{{ num }}color:#5b636d;">{{ item.level }}</td></tr>
+{% else %}<tr><td style="{{ td }}color:#5b636d;">Nothing is low.</td></tr>
+{% endfor %}</table>
+
+<p style="margin:24px 0 8px;text-align:center;"><a href="{{ appUrl }}" style="display:inline-block;background:#2f5d8a;color:#ffffff;text-decoration:none;padding:10px 22px;border-radius:6px;">Open RollSync</a></p>
+<p style="margin:0;text-align:center;color:#5b636d;font-size:13px;">Figures as of {{ figuresAt }}. Live numbers are in the app.</p>
+{% endblock %}
+{% block footer %}You get this email because the daily summary is on for your account. <a href="{{ appUrl }}/account/notifications" style="color:#1d5fd1;">Change what you get</a>.{% endblock %}

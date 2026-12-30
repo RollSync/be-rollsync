@@ -57,6 +57,13 @@ DECIMAL_LIMIT_MESSAGES: dict[str, tuple[str, tuple[str, str]]] = {
 }
 
 
+# Pydantic's text for a value that isn't of the type asked for, in plain words.
+TYPE_MESSAGES: dict[str, str] = {
+    "decimal_parsing": "Enter a number",
+    "date_from_datetime_parsing": "Enter a valid date",
+}
+
+
 class ErrorMapper:
     # Map an exception to the error the client sees. Unknown exceptions become
     # a plain internal error: their text never reaches the client.
@@ -87,7 +94,7 @@ class ErrorMapper:
         if error["type"] in DECIMAL_LIMIT_MESSAGES:
             limit, forms = DECIMAL_LIMIT_MESSAGES[error["type"]]
             return pluralOf(int(error["ctx"][limit]), forms)
-        return str(error["msg"])
+        return TYPE_MESSAGES.get(error["type"], str(error["msg"]))
 
     # Errors FastAPI raises itself, such as an unknown path or method.
     def fromHttp(self, exc: HTTPException) -> AppException:

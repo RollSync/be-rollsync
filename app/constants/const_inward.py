@@ -275,3 +275,16 @@ TEMPLATE_SHEET_TITLE = "Delivery"
 TEMPLATE_FILE_NAME = "rollsync-delivery-template.xlsx"
 TEMPLATE_MIN_COLUMN_WIDTH = 12
 TEMPLATE_COLUMN_PADDING = 4
+
+
+# Where an inward's packing-list check stands: no list yet, differences to
+# decide, or all decided (inwards.recon_status).
+class InwardReconStatus(StrEnum):
+    NONE = "none"
+    OPEN = "open"
+    CLEAR = "clear"
+
+
+INWARD_HAS_PACKING_LIST = (
+    "The supplier's packing list was checked against this inward, so its supplier can't change"
+)

@@ -48,6 +48,9 @@ class RollFilters:
     locations: tuple[str, ...] = ()
     receivedFrom: date | None = None
     receivedTo: date | None = None
+    # leave out rolls on the truck of an active loading list (they are
+    # spoken for even before the dispatch is written)
+    offTrucks: bool = False
 
 
 @dataclass(frozen=True)

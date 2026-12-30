@@ -5,10 +5,12 @@
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+from app.constants.const_auth import MfaMode
 from app.constants.const_labels import LABEL_SIZE_HINT, LABEL_SIZE_PATTERN
 from app.constants.const_rolls import RollNumberMode
 
 SETTING_MFA_STEP_UP_MINUTES = "mfa_step_up_minutes"
+SETTING_MFA_MODE = "mfa_mode"
 SETTING_SCAN_IDLE_MINUTES = "scan_idle_minutes"
 SETTING_EMAIL_FROM = "email_from"
 # Non-urgent messages wait while local time is in this window ("21:00-07:00").
@@ -27,6 +29,7 @@ SETTING_WRITE_OFF_REASONS = "write_off_reasons"
 # "ending soon" alerts go out.
 SETTING_HOLD_DEFAULT_DAYS = "hold_default_days"
 SETTING_ALERT_HOLD_EXPIRING_HOURS = "alert_hold_expiring_hours"
+SETTING_LOW_STOCK_RECOVER_MARGIN_PCT = "low_stock_recover_margin_pct"
 # Labels: the sizes offered ("100x50", the first is the default) and the title
 # printed at the top of each label.
 SETTING_LABEL_SIZES = "label_sizes"
@@ -124,8 +127,11 @@ SETTING_RULES = MappingProxyType(
         SETTING_DIGEST_ENABLED: SettingRule(SETTING_BOOL),
         SETTING_QUIET_HOURS: SettingRule(SETTING_TIME_WINDOW, pattern=TIME_WINDOW_PATTERN),
         SETTING_ALERT_HOLD_EXPIRING_HOURS: SettingRule(SETTING_INT, minimum=1, maximum=168),
-        "low_stock_recover_margin_pct": PERCENT,
+        SETTING_LOW_STOCK_RECOVER_MARGIN_PCT: PERCENT,
         SETTING_MFA_STEP_UP_MINUTES: SettingRule(SETTING_INT, minimum=1, maximum=60),
+        SETTING_MFA_MODE: SettingRule(
+            SETTING_CHOICE, choices=tuple(mode.value for mode in MfaMode)
+        ),
         SETTING_SCAN_IDLE_MINUTES: SettingRule(SETTING_INT, minimum=5, maximum=720),
         SETTING_LOAD_ABANDON_HOURS: SettingRule(SETTING_INT, minimum=1, maximum=168),
         SETTING_DISPATCH_REQUIRES_SCAN: SettingRule(SETTING_BOOL),

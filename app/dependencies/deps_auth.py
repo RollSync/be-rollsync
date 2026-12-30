@@ -11,6 +11,7 @@ from app.core.auth import (
     AuthContext,
     SessionCookie,
     SessionStage,
+    asksForCode,
     clientIp,
     ensurePermission,
     ensureStage,
@@ -26,6 +27,7 @@ from app.dependencies.deps_common import (
     getNotifyService,
     getSessionCookie,
     getSessionService,
+    getSettingsService,
 )
 from app.dependencies.deps_users import getUserService
 from app.services.service_audit import AuditServiceInf
@@ -47,7 +49,12 @@ def getAuthService(
 ) -> AuthServiceInf:
     return AuthService(
         AuthServiceDependencies(
-            session=session, users=users, sessions=sessions, audit=audit, notify=notify
+            session=session,
+            users=users,
+            sessions=sessions,
+            audit=audit,
+            notify=notify,
+            settings=getSettingsService(session),
         )
     )
 
@@ -91,8 +98,9 @@ class Require(AuthRule):
         return context
 
 
-# As Require, plus a 2FA code typed within the step-up window (risky actions).
-# Raises StepUpRequired; the client asks for a code and repeats the request.
+# As Require, plus a 2FA code typed within the step-up window (risky actions)
+# from a user who set 2FA up, while 2FA is on. Raises StepUpRequired; the
+# client asks for a code and repeats the request.
 class RequireStepUp(AuthRule):
     def __init__(self, permission: Permission) -> None:
         self.permission = permission
@@ -104,6 +112,8 @@ class RequireStepUp(AuthRule):
     ) -> AuthContext:
         ensureStage(context, FULL_STAGE)
         ensurePermission(context, self.permission)
+        if not asksForCode(context.mfaMode, context.mfaEnabled):
+            return context
         if not await sessions.stepUpIsFresh(context.mfaVerifiedAt):
             raise StepUpRequired()
         return context

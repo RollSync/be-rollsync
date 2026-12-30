@@ -1,0 +1,5 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;"><strong>{{ by }}</strong> dispatched {{ rolls }} held for other customers to <strong>{{ customer }}</strong> on <a href="{{ appUrl }}/dispatches/{{ dispatchId }}" style="color:#1d5fd1;">{{ dispatchNo }}</a>.</p>
+<p style="margin:0;">Reason given: {{ reason }}</p>
+{% endblock %}

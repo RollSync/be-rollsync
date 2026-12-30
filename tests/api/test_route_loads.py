@@ -137,6 +137,10 @@ async def testARollOnATruckCantGoAnywhereElse(
     offered = await createOffer(staffClient, customers["apex"], [(stock["S 2"], "180")])
     assert offered.status_code == 409
     assert offered.json()["data"]["rolls"][0]["reason"] == onTruck
+    candidates = await staffClient.get(
+        "/api/v1/offers/candidates", params={"customerId": customers["apex"]}
+    )
+    assert "S 2" not in [item["rollNo"] for item in candidates.json()["data"]["items"]]
     remove = await staffClient.delete(f"{LOADS}/{first['id']}/rolls/{stock['S 2']}")
     assert remove.status_code == 400
     scanId = (await load(staffClient, first["id"]))["scans"][0]["id"]

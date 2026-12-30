@@ -1,5 +1,7 @@
 # Password, session-token and 2FA key rules (system design §11).
 
+from enum import StrEnum
+
 MIN_PASSWORD_LENGTH = 10
 # bcrypt ignores everything past 72 bytes, so longer passwords are refused.
 BCRYPT_MAX_BYTES = 72
@@ -21,6 +23,17 @@ LOGIN_FAILURE_WINDOW_MINUTES = 15
 # warehouse shares one public IP, and ten people never sign in within a minute.
 LOGIN_RATE_LIMIT = 10
 LOGIN_RATE_WINDOW_SECONDS = 60
+
+
+# Who needs 2FA at sign-in (the mfa_mode setting): no one (codes are never
+# asked, even from users who set it up), anyone who chooses to, admins (they
+# must set it up; others may), or everyone.
+class MfaMode(StrEnum):
+    OFF = "off"
+    OPTIONAL = "optional"
+    ADMINS = "admins"
+    EVERYONE = "everyone"
+
 
 # A half-signed-in session (password accepted, waiting for the 2FA code).
 MFA_PENDING_MINUTES = 5

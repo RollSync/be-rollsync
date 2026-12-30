@@ -275,7 +275,7 @@ async def testQuietHoursHoldBackOnlyNonUrgentKinds(
 ) -> None:
     end = await quietNow(db, settings)
     recipient = Recipient(userId=user.id, email=user.email)
-    await queue(database, settings, recipient, [notice("digest", "d"), notice("security", "s")])
+    await queue(database, settings, recipient, [notice("low_stock", "d"), notice("security", "s")])
     rows = await db.fetch("SELECT kind, next_attempt_at FROM notification_outbox ORDER BY kind")
     held, urgent = rows[0]["next_attempt_at"], rows[1]["next_attempt_at"]
     assert held == end
@@ -287,8 +287,8 @@ async def testANoticeUselessByTheEndOfQuietHoursGoesAtOnce(
 ) -> None:
     end = await quietNow(db, settings)
     recipient = Recipient(userId=user.id, email=user.email)
-    soon = replace(notice("digest", "soon"), expiresAt=end - timedelta(minutes=30))
-    later = replace(notice("digest", "later"), expiresAt=end + timedelta(hours=3))
+    soon = replace(notice("low_stock", "soon"), expiresAt=end - timedelta(minutes=30))
+    later = replace(notice("low_stock", "later"), expiresAt=end + timedelta(hours=3))
     await queue(database, settings, recipient, [soon, later])
     rows = await db.fetch(
         "SELECT dedupe_key, next_attempt_at FROM notification_outbox ORDER BY next_attempt_at"

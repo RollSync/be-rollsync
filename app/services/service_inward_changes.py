@@ -15,11 +15,13 @@ from app.constants.const_inward import (
     INWARD_CANCELLED_SUMMARY,
     INWARD_DETAIL_LABELS,
     INWARD_EDITED_SUMMARY,
+    INWARD_HAS_PACKING_LIST,
     INWARD_IS_CANCELLED,
     INWARD_NOT_FOUND,
     INWARD_NUMBER_CLASH,
     INWARD_ROLLS_MOVED,
     INWARD_STATUS_CANCELLED,
+    InwardReconStatus,
 )
 from app.core.auth import AuthContext
 from app.core.database import transaction
@@ -143,13 +145,17 @@ class InwardChangeService(InwardChangeServiceInf):
         return inward
 
     # Raises ResourceNotFound and ValidationError (supplier inactive or
-    # already holding these roll numbers, a date in the future).
+    # already holding these roll numbers, a date in the future, or a new
+    # supplier once the supplier's packing list was checked against it).
     async def checkUpdates(self, inward: Inward, updates: dict[str, Any]) -> None:
         supplierId = updates.get(SUPPLIER_FIELD)
         dates = {key: updates[key] for key in DATE_FIELDS if key in updates}
         await self.review.checkDetails(DetailCheck(supplierId=supplierId, dates=dates))
-        if supplierId is not None:
-            await self.ensureNumbersFree(inward, supplierId)
+        if supplierId is None or supplierId == inward.supplierId:
+            return
+        if inward.reconStatus != InwardReconStatus.NONE:
+            raise ValidationError.ofField(SUPPLIER_FIELD, INWARD_HAS_PACKING_LIST)
+        await self.ensureNumbersFree(inward, supplierId)
 
     # The delivery's roll numbers, checked against the new supplier's other
     # rolls by the receiving rules. Raises ValidationError naming an inward.

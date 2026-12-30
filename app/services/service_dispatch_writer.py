@@ -37,7 +37,7 @@ from app.services.service_audit import AuditEntry, AuditServiceInf
 from app.services.service_dispatch_check import DispatchCandidates, DispatchChecker, DispatchScope
 from app.services.service_hold_expiry import HoldExpiryServiceInf
 from app.services.service_hold_moves import HandOver, HoldRollMover
-from app.services.service_hold_notices import HoldNoticesInf
+from app.services.service_hold_notices import HoldNoticesInf, OverrideUsed
 from app.services.service_roll_state import RollMove, RollStateMachine
 
 
@@ -219,6 +219,18 @@ class DispatchWriter:
             reason=request.overrideReason if locked.overridden else None,
         )
         await self.audit.record(request.context.actor(), entry)
+        if locked.overridden and request.overrideReason:
+            await self.notices.overrideUsed(
+                OverrideUsed(
+                    userId=request.context.userId,
+                    by=request.context.fullName,
+                    dispatchId=dispatch.id,
+                    dispatchNo=dispatch.dispatchNo,
+                    customer=request.header.customer.name,
+                    rolls=len(locked.overridden),
+                    reason=request.overrideReason,
+                )
+            )
 
 
 def dispatchOf(request: DispatchWrite) -> Dispatch:

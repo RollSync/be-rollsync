@@ -8,7 +8,7 @@ from enum import StrEnum
 
 from fastapi import Request, Response
 
-from app.constants.const_auth import SESSION_COOKIE_PATH
+from app.constants.const_auth import SESSION_COOKIE_PATH, MfaMode
 from app.core.config import Settings
 from app.core.errors.http import Forbidden
 from app.core.permissions import Permission, Role, hasPermission
@@ -34,6 +34,7 @@ class AuthContext:
     mfaEnabled: bool
     mfaVerifiedAt: datetime | None
     ip: str | None
+    mfaMode: MfaMode
 
     def can(self, permission: Permission) -> bool:
         return hasPermission(self.role, permission)
@@ -67,17 +68,29 @@ class StageFacts:
     role: Role
     mfaEnabled: bool
     mustChangePassword: bool
+    mfaMode: MfaMode
 
 
-# Pending 2FA first, then an admin with no 2FA yet, then a forced password change.
+# Pending 2FA first (unless 2FA is off), then a user who must set 2FA up and
+# hasn't, then a forced password change.
 def stageOf(facts: StageFacts) -> SessionStage:
-    if facts.mfaState == "pending":
+    if facts.mfaState == "pending" and facts.mfaMode != MfaMode.OFF:
         return SessionStage.MFA_PENDING
-    if facts.role == Role.ADMIN and not facts.mfaEnabled:
+    if mustSetUpMfa(facts.mfaMode, facts.role) and not facts.mfaEnabled:
         return SessionStage.MFA_SETUP_REQUIRED
     if facts.mustChangePassword:
         return SessionStage.CREDENTIAL_CHANGE_REQUIRED
     return SessionStage.FULL
+
+
+def mustSetUpMfa(mode: MfaMode, role: Role) -> bool:
+    return mode == MfaMode.EVERYONE or (mode == MfaMode.ADMINS and role == Role.ADMIN)
+
+
+# A 2FA code is asked for (at sign-in and before risky actions) only from a
+# user who set 2FA up, and never while 2FA is off.
+def asksForCode(mode: MfaMode, mfaEnabled: bool) -> bool:
+    return mfaEnabled and mode != MfaMode.OFF
 
 
 # Raises Forbidden (data.stage tells the screen where to go) when the session

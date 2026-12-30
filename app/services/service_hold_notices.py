@@ -1,9 +1,10 @@
 # Telling people about holds: "ending soon" once per expiry time (an open
 # alert per hold, closed when the hold closes or its expiry changes, so a new
 # expiry can warn again) and "expired" once. Each goes to whoever made the
-# hold, or to every active admin when that person is no longer active. The
-# notices are queued in the caller's transaction and respect each person's
-# email choices.
+# hold, or to every active admin when that person is no longer active. When an
+# admin dispatches rolls held for another customer, the other admins are told
+# ("override used"). The notices are queued in the caller's transaction and
+# respect each person's email choices.
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
@@ -16,12 +17,18 @@ from app.constants.const_notify import (
     HOLD_SUBJECT_KEY_FORMAT,
     KIND_HOLD_EXPIRED,
     KIND_HOLD_EXPIRING,
+    KIND_OVERRIDE_USED,
+    OVERRIDE_EVENT_KEY_FORMAT,
+    OVERRIDE_ROLLS,
     SUBJECT_HOLD_EXPIRED,
     SUBJECT_HOLD_EXPIRING,
+    SUBJECT_OVERRIDE_USED,
     TEMPLATE_HOLD_EXPIRED,
     TEMPLATE_HOLD_EXPIRING,
+    TEMPLATE_OVERRIDE_USED,
 )
 from app.models.model_users import User
+from app.pkg.utils.text import pluralOf
 from app.pkg.utils.time import formatRfc3339
 from app.repositories.repo_alerts import AlertClose, AlertOpen, AlertRepositoryInf
 from app.repositories.repo_holds import HoldRow
@@ -44,6 +51,18 @@ class HoldEnded:
     at: datetime
 
 
+# Rolls held for other customers that an admin dispatched anyway, and why.
+@dataclass(frozen=True)
+class OverrideUsed:
+    userId: int
+    by: str
+    dispatchId: int
+    dispatchNo: str
+    customer: str
+    rolls: int
+    reason: str
+
+
 class HoldNoticesInf(ABC):
     @abstractmethod
     async def endingSoon(self, row: HoldRow) -> bool: ...
@@ -53,6 +72,9 @@ class HoldNoticesInf(ABC):
 
     @abstractmethod
     async def settled(self, holdId: int, at: datetime) -> None: ...
+
+    @abstractmethod
+    async def overrideUsed(self, used: OverrideUsed) -> None: ...
 
 
 class HoldNotices(HoldNoticesInf):
@@ -77,7 +99,7 @@ class HoldNotices(HoldNoticesInf):
                 lastValue={"expiresAt": formatRfc3339(hold.expiresAt)},
             )
         )
-        if not opened:
+        if opened is None:
             return False
         eventKey = HOLD_EXPIRING_EVENT_KEY_FORMAT.format(
             holdId=hold.id, expiresAt=formatRfc3339(hold.expiresAt)
@@ -112,6 +134,27 @@ class HoldNotices(HoldNoticesInf):
     async def settled(self, holdId: int, at: datetime) -> None:
         closing = AlertClose(kinds=(KIND_HOLD_EXPIRING,), subjectKey=subjectKeyOf(holdId), at=at)
         await self.alerts.close(closing)
+
+    # Every other active admin hears of it.
+    async def overrideUsed(self, used: OverrideUsed) -> None:
+        rolls = pluralOf(used.rolls, OVERRIDE_ROLLS)
+        notice = Notice(
+            kind=KIND_OVERRIDE_USED,
+            template=TEMPLATE_OVERRIDE_USED,
+            subject=SUBJECT_OVERRIDE_USED.format(by=used.by, dispatchNo=used.dispatchNo),
+            eventKey=OVERRIDE_EVENT_KEY_FORMAT.format(dispatchId=used.dispatchId),
+            payload={
+                "by": used.by,
+                "dispatchId": used.dispatchId,
+                "dispatchNo": used.dispatchNo,
+                "customer": used.customer,
+                "rolls": rolls,
+                "reason": used.reason,
+            },
+        )
+        for user in await self.users.listActiveAdmins():
+            if user.id != used.userId:
+                await self.notify.queue(recipientOf(user), notice)
 
     async def send(self, row: HoldRow, notice: Notice) -> None:
         for user in await self.peopleOf(row):

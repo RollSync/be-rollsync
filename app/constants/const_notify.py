@@ -11,11 +11,22 @@ KIND_HOLD_EXPIRED = "hold_expired"
 KIND_OFFER = "offer"
 KIND_DISPATCH_REVIEW = "dispatch_review"
 KIND_COUNT_WAITING = "count_waiting"
+KIND_RECON_WAITING = "recon_waiting"
+KIND_LOW_STOCK = "low_stock"
+KIND_INTEGRITY = "integrity"
+KIND_OVERRIDE_USED = "override_used"
+KIND_DIGEST = "digest"
 
 # Kinds that only concern admins (approvals, swaps, overrides, integrity):
 # other roles don't see them on My email alerts.
 ADMIN_ONLY_KINDS = frozenset(
-    {KIND_DISPATCH_REVIEW, "integrity", "override_used", "recon_waiting", KIND_COUNT_WAITING}
+    {
+        KIND_DISPATCH_REVIEW,
+        KIND_INTEGRITY,
+        KIND_OVERRIDE_USED,
+        KIND_RECON_WAITING,
+        KIND_COUNT_WAITING,
+    }
 )
 # Kinds nobody chooses: offer emails go to customers, test emails are asked for.
 UNCHOOSABLE_KINDS = frozenset({KIND_OFFER, KIND_TEST})
@@ -34,6 +45,11 @@ TEMPLATE_HOLD_EXPIRED = "hold_expired"
 TEMPLATE_OFFER = "offer"
 TEMPLATE_DISPATCH_REVIEW = "dispatch_review"
 TEMPLATE_COUNT_WAITING = "count_waiting"
+TEMPLATE_RECON_WAITING = "recon_waiting"
+TEMPLATE_LOW_STOCK = "low_stock"
+TEMPLATE_INTEGRITY = "integrity"
+TEMPLATE_OVERRIDE_USED = "override_used"
+TEMPLATE_DIGEST = "digest"
 
 # Subject of the email a user gets when their account signs in from a new
 # browser or network (system design §11).
@@ -111,6 +127,13 @@ LIVE_CHANNELS = frozenset({CHANNEL_EMAIL})
 # A channel's setting when the user has saved no choice for a kind. Urgent
 # kinds always go by email whatever the user chose.
 CHANNEL_DEFAULTS = MappingProxyType({CHANNEL_EMAIL: True, CHANNEL_WHATSAPP: False})
+# Kinds only admins get unless a user turns them on (the daily digest).
+ADMIN_DEFAULT_KINDS = frozenset({KIND_DIGEST})
 # How long one SMTP conversation may take before the send counts as failed
 # (and is retried).
 SMTP_TIMEOUT_SECONDS = 30
+
+# An admin dispatched rolls held for another customer: the other admins hear.
+SUBJECT_OVERRIDE_USED = "{by} used the hold override on {dispatchNo}"
+OVERRIDE_EVENT_KEY_FORMAT = "override_used:dispatch:{dispatchId}"
+OVERRIDE_ROLLS = ("{count} roll", "{count} rolls")

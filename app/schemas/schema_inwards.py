@@ -10,7 +10,7 @@ from uuid import UUID
 
 from pydantic import ConfigDict, Field, StringConstraints
 
-from app.constants.const_inward import DraftStatus, FieldKind
+from app.constants.const_inward import DraftStatus, FieldKind, InwardReconStatus
 from app.constants.const_rolls import RollNumberMode, RollStatus, WeightBasis
 from app.schemas.schema_common import (
     ApiModel,
@@ -172,6 +172,9 @@ class InwardOut(ApiModel):
     cancelledAt: datetime | None
     cancelledBy: PersonOut | None
     cancelReason: str | None
+    # the packing-list check: none (no list yet), open (differences to
+    # decide) or clear
+    reconStatus: InwardReconStatus
 
 
 # What the caller may do with an inward now. touchedRolls counts the rolls
@@ -181,6 +184,8 @@ class InwardActionsOut(ApiModel):
     edit: bool
     cancel: bool
     touchedRolls: int | None
+    # open the packing-list check (a confirmed inward with a supplier)
+    reconcile: bool
 
 
 class InwardDetailOut(InwardOut):

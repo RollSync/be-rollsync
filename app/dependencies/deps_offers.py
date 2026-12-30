@@ -174,7 +174,8 @@ def getStockSheetService(session: DbSession, settings: AppSettings) -> StockShee
 
 
 # Available rolls matching the stock filters (the Inventory filters that
-# apply to available rolls). A search of only spaces is no search.
+# apply to available rolls), leaving out rolls already on a truck. A search
+# of only spaces is no search.
 def getStockFilters(
     search: Annotated[str | None, Query(max_length=ROLL_SEARCH_MAX_LENGTH)] = None,
     film: ManyTexts = None,
@@ -191,6 +192,7 @@ def getStockFilters(
         microns=tuple(micron or ()),
         widths=tuple(width or ()),
         locations=tuple(location or ()),
+        offTrucks=True,
     )
 
 

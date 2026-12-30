@@ -46,6 +46,9 @@ class UserRepositoryInf(ABC):
     async def listActiveAdmins(self) -> Sequence[User]: ...
 
     @abstractmethod
+    async def listActive(self) -> Sequence[User]: ...
+
+    @abstractmethod
     async def emailTaken(self, email: str, exceptUserId: int | None) -> bool: ...
 
     @abstractmethod
@@ -88,6 +91,10 @@ class UserRepository(BaseRepository[User], UserRepositoryInf):
 
     async def listActiveAdmins(self) -> Sequence[User]:
         statement = select(User).where(User.role == "admin", User.isActive.is_(True))
+        return (await self.session.scalars(statement.order_by(User.id))).all()
+
+    async def listActive(self) -> Sequence[User]:
+        statement = select(User).where(User.isActive.is_(True))
         return (await self.session.scalars(statement.order_by(User.id))).all()
 
     async def emailTaken(self, email: str, exceptUserId: int | None) -> bool:

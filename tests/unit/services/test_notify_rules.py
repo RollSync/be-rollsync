@@ -83,6 +83,77 @@ UNTIMED_SAMPLES: dict[str, tuple[dict[str, object], str]] = {
         },
         "40 matched, 1 roll needs a decision",
     ),
+    "recon_waiting": (
+        {
+            "inwardId": 9,
+            "inwardNo": "IN-000009",
+            "supplier": "Northline Poly",
+            "differences": "3 differences",
+        },
+        "3 differences to decide",
+    ),
+    "low_stock": (
+        {
+            "levelId": 2,
+            "spec": "BOPP Metalized · 12 mic",
+            "freeKg": "1,850",
+            "freeRolls": 6,
+            "minKg": "3,000",
+            "minRolls": None,
+        },
+        "1,850 kg free in 6 rolls",
+    ),
+    "integrity": (
+        {
+            "rolls": "2 rolls",
+            "issues": [
+                {"rollNo": "S 44702", "status": "on_hold", "issue": "status vs open hold mismatch"}
+            ],
+            "more": 1,
+        },
+        "status vs open hold mismatch",
+    ),
+    "override_used": (
+        {
+            "by": "Asha Rao",
+            "dispatchId": 12,
+            "dispatchNo": "D-2627-000012",
+            "customer": "Prime Flexipack",
+            "rolls": "2 rolls",
+            "reason": "Customer swapped orders",
+        },
+        "Customer swapped orders",
+    ),
+    "digest": (
+        {
+            "greeting": "Good morning, Rakesh.",
+            "headline": "3 holds end today and 2 specs are low on stock.",
+            "longDay": "Friday, 18 December 2026",
+            "figuresAt": "8:00 am",
+            "films": [{"film": "BOPP Gloss", "kg": "2,86,400", "rolls": 812}],
+            "filmsTotal": {"kg": "2,86,400", "rolls": 812},
+            "holdsEnding": [
+                {
+                    "holdNo": "H-000221",
+                    "customer": "Metro Pouches",
+                    "rolls": "4 rolls",
+                    "kg": "1,388.4",
+                    "at": "3:40 pm",
+                }
+            ],
+            "holdsNote": "14 active holds · 214 rolls",
+            "dispatches": [],
+            "dispatchesNote": "Thu 17 Dec · no swaps",
+            "dispatchesTotal": {"rolls": "0 rolls", "kg": "0"},
+            "inwards": [],
+            "reconsLine": "No open packing-list differences.",
+            "countsLine": "No stock counts open.",
+            "lowStock": [
+                {"spec": "PET · 12 mic", "free": "14 rolls free", "level": "level 20 rolls"}
+            ],
+        },
+        "3 holds end today and 2 specs are low on stock.",
+    ),
 }
 
 
@@ -191,6 +262,17 @@ def testTheOfferEmailEscapesTheCompanyName() -> None:
     assert "&lt;b&gt;Acme&lt;/b&gt; Films" in renderer.render("email/offer.html", context)
 
 
+def testTheDigestTextKeepsABlankLineBetweenItsSections() -> None:
+    renderer = buildTemplateRenderer("Asia/Kolkata")
+    sample, _ = UNTIMED_SAMPLES["digest"]
+    context = {**sample, "subject": "Subject", "appUrl": "https://app.example"}
+    text = renderer.render("email/digest.txt", context)
+    for heading in ("HOLDS ENDING", "YESTERDAY'S DIS", "YESTERDAY'S REC", "LOW STOCK", "Figures"):
+        before = text.split(heading)[0]
+        assert before.endswith("\n\n"), heading
+        assert not before.endswith("\n\n\n"), heading
+
+
 def testValuesAreEscapedInHtmlEmails() -> None:
     renderer = buildTemplateRenderer("Asia/Kolkata")
     context = {**TEMPLATE_SAMPLES["security_new_device"], "subject": "S", "appUrl": "https://a"}
@@ -208,3 +290,17 @@ def testTheExpiredHoldEmailCountsItsRolls(count: int, expected: str) -> None:
     context = {**sample, "subject": "S", "appUrl": "https://a"}
     assert expected in renderer.render("email/hold_expired.txt", context)
     assert expected in renderer.render("email/hold_expired.html", context)
+
+
+@pytest.mark.parametrize(
+    ("count", "free", "level"),
+    [(1, "free in 1 roll (", "The level is 1 roll."), (2, "free in 2 rolls (", "is 2 rolls.")],
+)
+def testTheLowStockEmailCountsItsRolls(count: int, free: str, level: str) -> None:
+    renderer = buildTemplateRenderer("Asia/Kolkata")
+    sample = {**UNTIMED_SAMPLES["low_stock"][0], "freeRolls": count, "minKg": None}
+    context = {**sample, "minRolls": count, "subject": "S", "appUrl": "https://a"}
+    for name in ("email/low_stock.txt", "email/low_stock.html"):
+        shown = renderer.render(name, context)
+        assert free in shown
+        assert level in shown
