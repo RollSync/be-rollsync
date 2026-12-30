@@ -1,7 +1,8 @@
 # Whether rolls can go on a dispatch for a customer: an available roll can, so
 # can one on hold for that customer; one held for another customer only with
-# an admin's override and reason; anything else can't. The New dispatch
-# screen's check and the dispatch itself use the same rule.
+# an admin's override and reason; one on the truck of another active loading
+# list, or anything else, can't. The New dispatch screen's check, the
+# dispatch itself and a loading list's Finalize use the same rule.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -13,6 +14,7 @@ from app.constants.const_dispatch import (
     ROLL_HELD_FOR_OTHER,
     ROLL_NOT_DISPATCHABLE,
     ROLL_NOT_FOUND_FOR_DISPATCH,
+    ROLL_ON_LOAD,
     DispatchProblem,
 )
 from app.constants.const_reports import ROLL_STATUS_LABELS
@@ -62,12 +64,22 @@ class DispatchScope:
     overrideReason: str | None
 
 
-# The locked rolls of a dispatch and the open holds they are in.
+# The locked rolls of a dispatch, the open holds they are in, and the other
+# active loading lists they are on the truck of (roll id -> list number).
 @dataclass(frozen=True)
 class DispatchCandidates:
     rollIds: Sequence[int]
     rolls: Sequence[Roll]
     holders: Mapping[int, HolderRow]
+    loadsOf: Mapping[int, str]
+
+
+# Where a roll is, as the rule reads it.
+@dataclass(frozen=True)
+class RollPlace:
+    status: str
+    holding: Holding | None
+    loadNo: str | None
 
 
 class DispatchChecker:
@@ -85,8 +97,12 @@ class DispatchChecker:
         if missing:
             raise ValidationError.ofField("rollIds", pluralOf(missing, DISPATCH_ROLLS_NOT_FOUND))
         left = await self.dispatchRolls.leftOnHold(body.customerId, body.rollIds)
+        loadsOf = await self.dispatchRolls.onLoads(body.rollIds, None)
         return DispatchCheckOut(
-            rows=[checkRowOf(rows[rollId], body.customerId) for rollId in body.rollIds],
+            rows=[
+                checkRowOf(rows[rollId], body.customerId, loadsOf.get(rollId))
+                for rollId in body.rollIds
+            ],
             leftOnHold=[leftOut(row) for row in left],
             limitPct=await self.settings.getNumber(SETTING_DISPATCH_VARIANCE_WARN_PCT),
             canOverride=context.can(Permission.OVERRIDE_HOLDS),
@@ -110,7 +126,8 @@ class DispatchChecker:
             holding = (
                 Holding(holder.customerId, holder.customerName, holder.holdNo) if holder else None
             )
-            problem = problemOf(roll.status, holding, scope.customerId)
+            place = RollPlace(roll.status, holding, candidates.loadsOf.get(roll.id))
+            problem = problemOf(place, scope.customerId)
             if problem is None:
                 continue
             if problem.code == DispatchProblem.HELD_FOR_OTHER and scope.canOverride:
@@ -129,7 +146,11 @@ class DispatchChecker:
 
 
 # Why the roll can't go to this customer as it stands, or None when it can.
-def problemOf(status: str, holding: Holding | None, customerId: int) -> DispatchProblemOut | None:
+def problemOf(place: RollPlace, customerId: int) -> DispatchProblemOut | None:
+    status, holding = place.status, place.holding
+    if place.loadNo is not None:
+        message = ROLL_ON_LOAD.format(loadNo=place.loadNo)
+        return DispatchProblemOut(code=DispatchProblem.NOT_AVAILABLE, message=message)
     if status == RollStatus.AVAILABLE:
         return None
     if status == RollStatus.ON_HOLD and holding is not None:
@@ -143,7 +164,7 @@ def problemOf(status: str, holding: Holding | None, customerId: int) -> Dispatch
     )
 
 
-def checkRowOf(row: RollRow, customerId: int) -> DispatchCheckRowOut:
+def checkRowOf(row: RollRow, customerId: int, loadNo: str | None) -> DispatchCheckRowOut:
     roll, hold = row.roll, row.hold
     holding = Holding(hold.customerId, hold.customerName, hold.holdNo) if hold else None
     expected = expectedKgOf(roll)
@@ -167,7 +188,7 @@ def checkRowOf(row: RollRow, customerId: int) -> DispatchCheckRowOut:
         )
         if hold
         else None,
-        problem=problemOf(roll.status, holding, customerId),
+        problem=problemOf(RollPlace(roll.status, holding, loadNo), customerId),
     )
 
 

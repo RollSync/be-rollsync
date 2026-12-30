@@ -272,6 +272,8 @@ def listConditions(filters: DispatchFilters) -> list[ColumnElement[bool]]:
         conditions.append(Dispatch.customerId.in_(filters.customerIds))
     if filters.status is not None:
         conditions.append(Dispatch.status == filters.status)
+    if filters.needsReview:
+        conditions.append(Dispatch.needsReview.is_(True))
     if filters.dateFrom is not None:
         conditions.append(Dispatch.dispatchDate >= filters.dateFrom)
     if filters.dateTo is not None:

@@ -20,6 +20,8 @@ class AuditEntity(StrEnum):
     DISPATCH = "dispatch"
     PRICE = "price"
     OFFER = "offer"
+    LOAD = "load"
+    COUNT = "count"
 
 
 ACTION_LOGIN = "auth.login"
@@ -67,6 +69,23 @@ ACTION_HOLD_EXPIRE = "hold.expire"
 ACTION_DISPATCH_CREATE = "dispatch.create"
 ACTION_DISPATCH_CANCEL = "dispatch.cancel"
 ACTION_DISPATCH_RETURN = "dispatch.return"
+ACTION_SWAP_RESOLVE = "swap.resolve"
+ACTION_LOAD_OPEN = "load.open"
+ACTION_LOAD_UPDATE = "load.update"
+ACTION_LOAD_PLAN = "load.plan"
+ACTION_LOAD_UNSCAN = "load.unscan"
+ACTION_LOAD_FINISH = "load.finish"
+ACTION_LOAD_FINALIZE = "load.finalize"
+ACTION_LOAD_ABANDON = "load.abandon"
+ACTION_COUNT_START = "count.start"
+ACTION_COUNT_CLOSE = "count.close"
+ACTION_COUNT_APPROVE = "count.approve"
+ACTION_COUNT_CANCEL = "count.cancel"
+ACTION_ROLL_FOUND = "roll.found"
+ACTION_ROLL_LOCATE = "roll.locate"
+# The changes to a roll's own fields its history shows (an edit, and a bay an
+# approved stock count changed); its moves come from roll_movements.
+ROLL_FIELD_CHANGE_ACTIONS = (ACTION_ROLL_EDIT, ACTION_ROLL_LOCATE)
 ACTION_PRICE_CREATE = "price.create"
 ACTION_PRICE_UPDATE = "price.update"
 ACTION_PRICE_RETIRE = "price.retire"

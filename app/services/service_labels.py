@@ -28,12 +28,12 @@ from app.constants.const_labels import (
     LABEL_SIZE_SEPARATOR,
     LABEL_SIZE_TEXT,
     LABEL_SIZE_UNKNOWN,
-    LABEL_SPEC_SEPARATOR,
     LABEL_TEMPLATE,
     LABEL_TOO_MANY,
     LABEL_WEIGHT_TEXT,
 )
 from app.constants.const_settings import SETTING_LABEL_SIZES, SETTING_LABEL_TITLE
+from app.constants.const_specs import SPEC_SEPARATOR
 from app.core.database import transaction
 from app.core.errors.domain import ValidationError
 from app.core.response.factory import FileDownload
@@ -147,7 +147,7 @@ def scaled(measures: Mapping[str, float], scale: float, unit: str) -> dict[str, 
 
 def labelOf(row: RollRow) -> dict[str, object]:
     roll = row.roll
-    spec = LABEL_SPEC_SEPARATOR.join(part for part in (roll.film, roll.treatment) if part)
+    spec = SPEC_SEPARATOR.join(part for part in (roll.film, roll.treatment) if part)
     return {
         "rollNo": roll.rollNo,
         "inwardNo": row.inwardNo,

@@ -63,5 +63,13 @@ def rowCount(result: Any) -> int:
 # A LIKE pattern matching text anywhere: % and _ in the search are matched
 # literally, not as wildcards.
 def containsPattern(text: str) -> str:
-    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
+    return f"%{likeEscaped(text)}%"
+
+
+# A LIKE pattern matching text at the start ("A" matches "A-07").
+def prefixPattern(text: str) -> str:
+    return f"{likeEscaped(text)}%"
+
+
+def likeEscaped(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

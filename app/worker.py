@@ -16,6 +16,7 @@ from app.jobs.base_job import JobRunner, ScheduledJob
 from app.jobs.job_cleanup import cleanupJob
 from app.jobs.job_holds import holdExpiryJob, holdWarningsJob
 from app.jobs.job_inward_drafts import staleDraftsJob
+from app.jobs.job_loads import loadAbandonJob
 from app.jobs.job_offers import offerExpiryJob
 from app.jobs.job_outbox import outboxDispatchJob
 
@@ -31,6 +32,7 @@ def buildJobs(settings: Settings) -> tuple[ScheduledJob, ...]:
         holdExpiryJob(settings, getLogger("app.jobs.holdExpiry")),
         holdWarningsJob(settings, getLogger("app.jobs.holdWarnings")),
         offerExpiryJob(settings, getLogger("app.jobs.offerExpiry")),
+        loadAbandonJob(settings, getLogger("app.jobs.loadAbandon")),
     )
 
 

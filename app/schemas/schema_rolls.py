@@ -208,6 +208,8 @@ class RollActionsOut(ApiModel):
     edit: RollEditRulesOut | None
     writeOff: bool
     restore: bool
+    # mark a missing roll found (back to available)
+    found: bool
     # hold it for a customer (an available roll, for those who manage holds)
     hold: bool
     printLabel: bool

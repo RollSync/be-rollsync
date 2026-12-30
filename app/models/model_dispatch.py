@@ -50,3 +50,23 @@ class DispatchItem(Base):
     isCancelled: Mapped[bool] = mapped_column("is_cancelled", server_default="false")
     # when it was taken back on its own (None: still out, or back with the cancel)
     returnedAt: Mapped[datetime | None] = mapped_column("returned_at")
+
+
+# A roll loaded in place of a held one (from a loading list's swap scan). The
+# dispatch needs review until an admin resolves every swap on it.
+class DispatchSwap(IdMixin, CreatedAtMixin, Base):
+    __tablename__ = "dispatch_swaps"
+
+    dispatchId: Mapped[int] = mapped_column("dispatch_id", ForeignKey("dispatches.id"))
+    source: Mapped[str]
+    loadId: Mapped[int | None] = mapped_column("load_id", BigInteger)
+    scanId: Mapped[int | None] = mapped_column("scan_id", BigInteger)
+    heldRollId: Mapped[int] = mapped_column("held_roll_id", ForeignKey("rolls.id"))
+    scannedRollId: Mapped[int] = mapped_column("scanned_roll_id", BigInteger)
+    reason: Mapped[str]
+    reasonNote: Mapped[str | None] = mapped_column("reason_note")
+    resolution: Mapped[str | None]
+    resolutionNote: Mapped[str | None] = mapped_column("resolution_note")
+    resolvedBy: Mapped[int | None] = mapped_column("resolved_by", ForeignKey("users.id"))
+    resolvedAt: Mapped[datetime | None] = mapped_column("resolved_at")
+    createdBy: Mapped[int] = mapped_column("created_by", ForeignKey("users.id"))

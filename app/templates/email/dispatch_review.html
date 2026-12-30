@@ -1,0 +1,5 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;">Dispatch <strong>{{ dispatchNo }}</strong> for <strong>{{ customer }}</strong> was finalized from loading list <strong>{{ loadNo }}</strong> with {% if swaps == 1 %}1 swap{% else %}{{ swaps }} swaps{% endif %}: a different roll of the same spec went on the truck in place of a held roll.</p>
+<p style="margin:0;">Please check what really went out and <a href="{{ appUrl }}/dispatches/{{ dispatchId }}" style="color:#1d5fd1;">decide each swap</a>. The dispatch can't be cancelled until then.</p>
+{% endblock %}

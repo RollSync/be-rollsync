@@ -1,55 +1,45 @@
 # Dispatches, write side: check the chosen rolls, dispatch them against an
-# invoice, cancel a dispatch and take rolls back. Lock order: holds, then
-# rolls (in id order), as everywhere else.
+# invoice (through DispatchWriter), cancel a dispatch and take rolls back. A
+# dispatch with a swap waiting for an admin can't be cancelled. Lock order:
+# holds, then rolls (in id order), as everywhere else.
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
 from decimal import Decimal
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.const_audit import (
     ACTION_DISPATCH_CANCEL,
-    ACTION_DISPATCH_CREATE,
     ACTION_DISPATCH_RETURN,
     AuditEntity,
 )
 from app.constants.const_dispatch import (
     DISPATCH_ALREADY_CANCELLED,
     DISPATCH_CANCELLED_SUMMARY,
-    DISPATCH_CREATED_SUMMARY,
     DISPATCH_CUSTOMER,
-    DISPATCH_DATE_TOO_LATE,
-    DISPATCH_INVOICE_USED,
     DISPATCH_NEEDS_SCAN,
     DISPATCH_NOT_FOUND,
-    DISPATCH_OVERRIDE_REASON,
     DISPATCH_RETURN_ALL,
     DISPATCH_RETURNED_SUMMARY,
+    DISPATCH_REVIEW_FIRST,
     DISPATCH_ROLLS_NOT_ON_IT,
-    INVOICE_MAX_DAYS_AHEAD,
     DispatchStatus,
 )
 from app.constants.const_rolls import MovementType
 from app.constants.const_settings import SETTING_DISPATCH_REQUIRES_SCAN
 from app.core.auth import AuthContext
 from app.core.database import transaction
-from app.core.errors.domain import ConflictError, ResourceNotFound, ValidationError
-from app.core.permissions import Permission
+from app.core.errors.domain import ResourceNotFound, ValidationError
 from app.models.model_dispatch import Dispatch, DispatchItem
-from app.models.model_inwards import Roll
 from app.models.model_masters import Customer
 from app.pkg.utils.text import pluralOf
-from app.pkg.utils.time import nowUtc, todayIn
+from app.pkg.utils.time import nowUtc
 from app.repositories.repo_dispatch import DispatchRepositoryInf
-from app.repositories.repo_holds import HoldRepositoryInf
 from app.repositories.repo_masters import PartyRepositoryInf
 from app.repositories.repo_rolls import RollRepositoryInf
-from app.schemas.schema_common import REPEATED_IDS
 from app.schemas.schema_dispatch import (
     DispatchCancelIn,
     DispatchCheckIn,
@@ -60,11 +50,14 @@ from app.schemas.schema_dispatch import (
 )
 from app.services.service_audit import AuditEntry, AuditServiceInf, changedFields
 from app.services.service_customer_check import activeCustomer
-from app.services.service_dispatch_check import DispatchCandidates, DispatchChecker, DispatchScope
+from app.services.service_dispatch_check import DispatchChecker
+from app.services.service_dispatch_writer import (
+    DispatchHeader,
+    DispatchWrite,
+    DispatchWriter,
+    bumpVersions,
+)
 from app.services.service_dispatches import DispatchServiceInf
-from app.services.service_hold_expiry import HoldExpiryServiceInf
-from app.services.service_hold_moves import HandOver, HoldRollMover
-from app.services.service_hold_notices import HoldNoticesInf
 from app.services.service_roll_state import RollMove, RollStateMachine
 from app.services.service_settings import SettingsServiceInf
 
@@ -103,18 +96,14 @@ class DispatchChangeServiceInf(ABC):
 class DispatchChangeServiceDependencies:
     session: AsyncSession
     dispatches: DispatchRepositoryInf
-    holds: HoldRepositoryInf
     rolls: RollRepositoryInf
     customers: PartyRepositoryInf[Customer]
     checker: DispatchChecker
-    mover: HoldRollMover
+    writer: DispatchWriter
     reads: DispatchServiceInf
-    expiry: HoldExpiryServiceInf
-    notices: HoldNoticesInf
     machine: RollStateMachine
     settings: SettingsServiceInf
     audit: AuditServiceInf
-    zone: ZoneInfo
 
 
 # One dispatch change to record.
@@ -143,18 +132,14 @@ class DispatchChangeService(DispatchChangeServiceInf):
     def __init__(self, deps: DispatchChangeServiceDependencies) -> None:
         self.session = deps.session
         self.dispatches = deps.dispatches
-        self.holds = deps.holds
         self.rolls = deps.rolls
         self.customers = deps.customers
         self.checker = deps.checker
-        self.mover = deps.mover
+        self.writer = deps.writer
         self.reads = deps.reads
-        self.expiry = deps.expiry
-        self.notices = deps.notices
         self.machine = deps.machine
         self.settings = deps.settings
         self.audit = deps.audit
-        self.zone = deps.zone
 
     # Raises ValidationError (customer, rolls that don't exist).
     async def check(self, context: AuthContext, body: DispatchCheckIn) -> DispatchCheckOut:
@@ -175,88 +160,28 @@ class DispatchChangeService(DispatchChangeServiceInf):
         return await self.reads.getDispatch(context, dispatchId)
 
     async def newDispatch(self, context: AuthContext, body: DispatchCreateIn) -> int:
-        await self.ensureAllowed(body)
+        if await self.settings.getBool(SETTING_DISPATCH_REQUIRES_SCAN):
+            raise ValidationError(DISPATCH_NEEDS_SCAN)
         customer = await activeCustomer(self.customers, body.customerId, DISPATCH_CUSTOMER)
-        rollIds = [item.rollId for item in body.items]
-        now = nowUtc()
-        due = await self.holds.dueHoldingIds(rollIds, now)
-        if due:
-            await self.expiry.expireHolds(due, now)
-        holders = await self.holds.holders(rollIds)
-        await self.mover.lockHolds(holder.holdId for holder in holders.values())
-        rolls = await self.rolls.lockMany(rollIds)
-        if (await self.holds.holders(rollIds)).keys() != holders.keys():
-            raise ConflictError()
-        scope = DispatchScope(
-            customerId=customer.id,
-            canOverride=context.can(Permission.OVERRIDE_HOLDS),
-            overrideReason=body.overrideReason,
+        header = DispatchHeader(
+            customer=customer,
+            invoiceNo=body.invoiceNo,
+            invoiceDate=body.invoiceDate,
+            transporter=body.transporter,
+            vehicleNo=body.vehicleNo,
+            lrNo=body.lrNo,
+            clientRequestId=body.clientRequestId,
         )
-        overridden = self.checker.ensureDispatchable(
-            DispatchCandidates(rollIds=rollIds, rolls=rolls, holders=holders), scope
-        )
-        dispatch = await self.dispatches.add(
-            Dispatch(
-                customerId=customer.id,
-                invoiceNo=body.invoiceNo,
-                dispatchDate=body.invoiceDate,
-                transporter=body.transporter,
-                vehicleNo=body.vehicleNo,
-                lrNo=body.lrNo,
-                clientRequestId=body.clientRequestId,
-                createdBy=context.userId,
-            )
-        )
-        holdOf = {rollId: holder.holdId for rollId, holder in holders.items()}
-        await self.dispatches.addItems(
-            [
-                DispatchItem(
-                    dispatchId=dispatch.id,
-                    rollId=item.rollId,
-                    weightKg=item.weightKg,
-                    fromHoldId=holdOf.get(item.rollId),
-                )
-                for item in body.items
-            ]
-        )
-        overrideReason = DISPATCH_OVERRIDE_REASON.format(
-            customer=customer.name, dispatchNo=dispatch.dispatchNo, reason=body.overrideReason
-        )
-        movements = [
-            self.machine.move(
-                roll,
-                RollMove(
-                    type=MovementType.DISPATCH,
-                    userId=context.userId,
-                    reason=overrideReason if roll.id in overridden else None,
-                    holdId=holdOf.get(roll.id),
-                    dispatchId=dispatch.id,
-                ),
-            )
-            for roll in rolls
-        ]
-        bumpVersions(rolls)
-        await self.rolls.addMovements(movements)
-        for hold in await self.mover.handOver(HandOver(holdOf=holdOf, at=now)):
-            await self.notices.settled(hold.id, now)
-        summary = pluralOf(
-            len(rolls),
-            DISPATCH_CREATED_SUMMARY,
-            customer=customer.name,
-            dispatchNo=dispatch.dispatchNo,
-            invoiceNo=dispatch.invoiceNo,
-        )
-        reason = body.overrideReason if overridden else None
-        await self.record(
-            DispatchRecord(context, dispatch, ACTION_DISPATCH_CREATE, summary, reason)
-        )
-        return dispatch.id
+        write = DispatchWrite(context, header, body.items, body.overrideReason)
+        return (await self.writer.write(write)).id
 
     # Every roll still out comes back (available). Raises ResourceNotFound and
-    # ValidationError (already cancelled).
+    # ValidationError (already cancelled, or a swap waits for an admin).
     async def cancel(self, context: AuthContext, change: DispatchCancel) -> DispatchDetailOut:
         async with transaction(self.session):
             dispatch = await self.liveDispatch(change.dispatchId)
+            if dispatch.needsReview:
+                raise ValidationError(DISPATCH_REVIEW_FIRST)
             items = await self.dispatches.liveItems(dispatch.id)
             before = outState(dispatch.status, items)
             await self.bringBack(
@@ -311,22 +236,6 @@ class DispatchChangeService(DispatchChangeServiceInf):
             )
         return await self.reads.getDispatch(context, dispatch.id)
 
-    # Raises ValidationError when dispatches are made by scanning only, the
-    # date is too far ahead, a roll is listed twice or the invoice number is
-    # already used this financial year.
-    async def ensureAllowed(self, body: DispatchCreateIn) -> None:
-        if await self.settings.getBool(SETTING_DISPATCH_REQUIRES_SCAN):
-            raise ValidationError(DISPATCH_NEEDS_SCAN)
-        latest = todayIn(self.zone) + timedelta(days=INVOICE_MAX_DAYS_AHEAD)
-        if body.invoiceDate > latest:
-            raise ValidationError.ofField("invoiceDate", DISPATCH_DATE_TOO_LATE)
-        if len({item.rollId for item in body.items}) < len(body.items):
-            raise ValidationError.ofField("items", REPEATED_IDS)
-        holder = await self.dispatches.invoiceHolder(body.invoiceNo, body.invoiceDate)
-        if holder is not None:
-            reason = DISPATCH_INVOICE_USED.format(invoiceNo=body.invoiceNo, dispatchNo=holder)
-            raise ValidationError.ofField("invoiceNo", reason)
-
     # The dispatch, locked, not cancelled. Raises ResourceNotFound and ValidationError.
     async def liveDispatch(self, dispatchId: int) -> Dispatch:
         dispatch = await self.dispatches.get(dispatchId, forUpdate=True)
@@ -376,9 +285,3 @@ def outState(status: str, items: Iterable[DispatchItem]) -> dict[str, Any]:
     out = list(items)
     weights = (item.weightKg for item in out)
     return {"status": status, "rollsOut": len(out), "kgOut": sum(weights, Decimal(0))}
-
-
-# A moved roll's version bumps, so an open edit form is stale.
-def bumpVersions(rolls: Sequence[Roll]) -> None:
-    for roll in rolls:
-        roll.version += 1

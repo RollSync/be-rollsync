@@ -77,3 +77,12 @@ class RollsUnavailable(AppException):
     code = "ROLLS_UNAVAILABLE"
     httpStatus = 409
     defaultMessage = "Some of these rolls can't be used"
+
+
+# A scanned roll is the same spec as a held roll not loaded yet: the phone
+# asks why it goes in its place and sends the scan again. data is the swap
+# check (the scanned roll, the held one, the spec); nothing was saved.
+class SwapCheckRequired(AppException):
+    code = "SWAP_CHECK_REQUIRED"
+    httpStatus = 409
+    defaultMessage = "This roll isn't on the hold: check the swap"

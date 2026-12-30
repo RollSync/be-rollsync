@@ -7,12 +7,14 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.const_audit import (
     ACTION_ROLL_EDIT,
+    ACTION_ROLL_FOUND,
     ACTION_ROLL_RESTORE,
     ACTION_ROLL_WRITE_OFF,
     AuditEntity,
@@ -32,6 +34,7 @@ from app.constants.const_roll_edits import (
     REASON_SUFFIX,
     REASON_WITH_NOTE,
     ROLL_EDITED_SUMMARY,
+    ROLL_FOUND_SUMMARY,
     ROLL_RESTORED_SUMMARY,
     ROLL_WRITTEN_OFF_SUMMARY,
     WRITE_OFF_NOTE_REQUIRED,
@@ -106,10 +109,13 @@ class RollWriteOff:
     body: RollWriteOffIn
 
 
+# Bring a roll back into stock: a written-off roll (restore) or a missing
+# one (found).
 @dataclass(frozen=True)
 class RollRestore:
     rollId: int
     body: RollRestoreIn
+    move: MovementType = MovementType.RESTORE
 
 
 # A status move to make and record, and the audit summary describing it.
@@ -192,14 +198,15 @@ class RollEditService(RollEditServiceInf):
             await self.moveRoll(MoveRequest(context, roll, move, summary))
         return await self.reads.getRoll(context, request.rollId)
 
-    # Raises ResourceNotFound, ConflictError and ValidationError (not written off).
+    # Raises ResourceNotFound, ConflictError and ValidationError (not written
+    # off, or not missing).
     async def restore(self, context: AuthContext, request: RollRestore) -> RollDetailOut:
         body = request.body
         async with transaction(self.session):
             roll = await self.lockedRoll(request.rollId)
             ConflictError.ensureCurrent(roll.version, body.version)
-            summary = ROLL_RESTORED_SUMMARY.format(rollNo=roll.rollNo, reason=body.reason)
-            move = RollMove(type=MovementType.RESTORE, userId=context.userId, reason=body.reason)
+            summary = RESTORE_SUMMARIES[request.move].format(rollNo=roll.rollNo, reason=body.reason)
+            move = RollMove(type=request.move, userId=context.userId, reason=body.reason)
             await self.moveRoll(MoveRequest(context, roll, move, summary))
         return await self.reads.getRoll(context, request.rollId)
 
@@ -292,17 +299,27 @@ class RollEditService(RollEditServiceInf):
         await self.rolls.addMovement(movement)
         roll.version += 1
         await self.rolls.reload(roll)
-        action = ACTION_ROLL_WRITE_OFF
-        if request.move.type == MovementType.RESTORE:
-            action = ACTION_ROLL_RESTORE
         entry = AuditEntry(
-            action=action,
+            action=MOVE_ACTIONS[request.move.type],
             entityType=AuditEntity.ROLL,
             entityId=roll.id,
             summary=request.summary,
             reason=request.move.reason,
         )
         await self.audit.record(request.context.actor(), entry)
+
+
+# The audit action of each move made on roll details.
+MOVE_ACTIONS = MappingProxyType(
+    {
+        MovementType.WRITE_OFF: ACTION_ROLL_WRITE_OFF,
+        MovementType.RESTORE: ACTION_ROLL_RESTORE,
+        MovementType.FOUND: ACTION_ROLL_FOUND,
+    }
+)
+RESTORE_SUMMARIES = MappingProxyType(
+    {MovementType.RESTORE: ROLL_RESTORED_SUMMARY, MovementType.FOUND: ROLL_FOUND_SUMMARY}
+)
 
 
 # An edit to save: who, which roll, the new values and the reason given

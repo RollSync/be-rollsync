@@ -1,0 +1,7 @@
+Dispatch {{ dispatchNo }} for {{ customer }} was finalized from loading list {{ loadNo }} with {% if swaps == 1 %}1 swap{% else %}{{ swaps }} swaps{% endif %}: a different roll of the same spec went on the truck in place of a held roll.
+
+Please check what really went out and decide each swap. The dispatch can't be cancelled until then:
+{{ appUrl }}/dispatches/{{ dispatchId }}
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

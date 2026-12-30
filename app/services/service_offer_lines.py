@@ -21,13 +21,14 @@ from app.models.model_inwards import Roll
 from app.models.model_offers import OfferItem
 from app.pkg.utils.money import roundRupees
 from app.pkg.utils.text import pluralOf
+from app.repositories.repo_dispatch_rolls import DispatchRollRepositoryInf
 from app.repositories.repo_prices import BestPrice, PriceLookup, PriceRepositoryInf, SpecKey
 from app.repositories.repo_rolls import RollRepositoryInf, RollRow
 from app.schemas.schema_common import REPEATED_IDS
 from app.schemas.schema_offers import OfferLineIn
-from app.services.service_hold_moves import RollRefusal
+from app.services.service_hold_moves import RollRefusal, loadedRefusalsOf
 from app.services.service_roll_weights import saleKgOf
-from app.services.service_spec_text import specText
+from app.services.service_spec_text import specKeyOf, specText
 
 LINES_FIELD = "lines"
 HUNDRED = Decimal(100)
@@ -52,10 +53,18 @@ class OfferTotals:
     grandTotal: Decimal
 
 
+@dataclass(frozen=True)
+class OfferLinePricerDependencies:
+    rolls: RollRepositoryInf
+    prices: PriceRepositoryInf
+    dispatchRolls: DispatchRollRepositoryInf
+
+
 class OfferLinePricer:
-    def __init__(self, rolls: RollRepositoryInf, prices: PriceRepositoryInf) -> None:
-        self.rolls = rolls
-        self.prices = prices
+    def __init__(self, deps: OfferLinePricerDependencies) -> None:
+        self.rolls = deps.rolls
+        self.prices = deps.prices
+        self.dispatchRolls = deps.dispatchRolls
 
     # The offer's items in the order sent: the roll as it is now, weighed by
     # saleKgOf, at the rate sent. listRate is the price list's rate; priceId
@@ -115,6 +124,8 @@ class OfferLinePricer:
             for row in rows
             if row.roll.status != RollStatus.AVAILABLE
         )
+        free = [row.roll for row in rows if row.roll.status == RollStatus.AVAILABLE]
+        refusals.extend(await loadedRefusalsOf(self.dispatchRolls, free))
         if refusals:
             raise RollsUnavailable(
                 pluralOf(len(refusals), OFFER_ROLLS_REFUSED),
@@ -127,12 +138,6 @@ def refusalOf(row: RollRow) -> str:
     if row.hold is not None:
         return ROLL_HELD_FOR.format(customer=row.hold.customerName, holdNo=row.hold.holdNo)
     return ROLL_NOT_AVAILABLE.format(status=ROLL_STATUS_LABELS[RollStatus(row.roll.status)])
-
-
-def specKeyOf(roll: Roll) -> SpecKey:
-    return SpecKey(
-        film=roll.film, treatment=roll.treatment, micron=roll.micron, widthMm=roll.widthMm
-    )
 
 
 # Where a rate came from, as the screens say it ("Price list · BOPP Gloss").

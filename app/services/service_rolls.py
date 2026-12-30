@@ -12,7 +12,7 @@ from math import ceil
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.constants.const_audit import ACTION_ROLL_EDIT, AuditEntity
+from app.constants.const_audit import ROLL_FIELD_CHANGE_ACTIONS, AuditEntity
 from app.constants.const_rolls import (
     EXPORT_TOO_MANY_ROWS,
     ROLL_FILTER_OPTIONS_LIMIT,
@@ -197,7 +197,11 @@ class RollService(RollServiceInf):
             movements = await self.rolls.movements(rollId, ROLL_HISTORY_LIMIT)
             dispatch = await self.dispatchRolls.liveDispatchOf(rollId)
             edits = await self.auditLog.listEntries(
-                AuditFilters(entityType=AuditEntity.ROLL, entityId=rollId, action=ACTION_ROLL_EDIT),
+                AuditFilters(
+                    entityType=AuditEntity.ROLL,
+                    entityId=rollId,
+                    actions=ROLL_FIELD_CHANGE_ACTIONS,
+                ),
                 PageParams(page=1, limit=ROLL_HISTORY_LIMIT),
             )
         history = [eventOfMovement(row) for row in movements]
@@ -248,6 +252,7 @@ class RollService(RollServiceInf):
             else None,
             writeOff=MovementType.WRITE_OFF in moves,
             restore=MovementType.RESTORE in moves,
+            found=MovementType.FOUND in moves,
             hold=MovementType.HOLD in moves,
             printLabel=context.can(Permission.PRINT_LABELS),
         )

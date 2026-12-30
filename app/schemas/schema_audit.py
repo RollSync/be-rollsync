@@ -10,7 +10,8 @@ from app.schemas.schema_common import ApiModel, PersonOut
 
 
 # What GET /audit filters by. system=True keeps only entries made by the
-# system (no user); it can't be combined with userId.
+# system (no user); it can't be combined with userId. actions: any of these
+# (empty = every action).
 @dataclass(frozen=True)
 class AuditFilters:
     since: datetime | None = None
@@ -18,7 +19,7 @@ class AuditFilters:
     userId: int | None = None
     system: bool = False
     entityType: AuditEntity | None = None
-    action: str | None = None
+    actions: tuple[str, ...] = ()
     entityId: int | None = None
     search: str | None = None
 

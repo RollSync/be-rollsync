@@ -249,8 +249,9 @@ INWARD_CREATED_SUMMARY = (
 # Changing or cancelling an inward, and its files.
 INWARD_IS_CANCELLED = "This inward is cancelled"
 INWARD_ROLLS_MOVED = (
-    "1 roll has moved since it arrived, so this inward can't be cancelled",
-    "{count} rolls have moved since they arrived, so this inward can't be cancelled",
+    "1 roll has moved, or was offered, loaded or counted, so this inward can't be cancelled",
+    "{count} rolls have moved, or were offered, loaded or counted, so this inward can't be"
+    " cancelled",
 )
 INWARD_NUMBER_CLASH = "A roll of this delivery has the same number as one in {inwardNo}"
 INWARD_NO_FILE = "This inward has no original file"

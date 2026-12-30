@@ -80,11 +80,11 @@ async def testAvailableRollsArePricedForTheCustomer(
     assert set(byRoll) == {"S 1", "S 2"}
     assert (byRoll["S 1"]["ratePerKg"], byRoll["S 1"]["source"]) == (
         "179.00",
-        "Customer price · BOPP Corona 20 mic 1000 mm",
+        "Customer price · BOPP · Corona · 20 mic · 1,000 mm",
     )
     assert (byRoll["S 2"]["ratePerKg"], byRoll["S 2"]["source"]) == (
         "182.50",
-        "Price list · BOPP 20 mic",
+        "Price list · BOPP · 20 mic",
     )
     assert (data["customerHasPrices"], data["total"]) == (True, 2)
     other = await staffClient.get(f"{OFFERS}/candidates", params={"customerId": customers["apex"]})
@@ -126,7 +126,7 @@ async def testADraftIsPricedTotalledAndCanBeChanged(
     }
     assert (draft["actions"]["edit"], draft["actions"]["download"]) == (True, False)
     listed = (await staffClient.get(OFFERS)).json()["data"]["items"][0]
-    assert listed["specSummary"] == "BOPP Corona 20 mic · +1 more"
+    assert listed["specSummary"] == "BOPP · Corona · 20 mic · +1 more"
     changed = await staffClient.put(
         f"{OFFERS}/{draft['id']}",
         json={
@@ -374,7 +374,7 @@ async def testTheStockSheetListsAvailableRollsBySpec(
     assert (sheet["specs"], sheet["rolls"], sheet["totalKg"]) == (2, 2, "1010.50")
     assert [row["widthMm"] for row in sheet["rows"]] == ["1200.0", "1000.0"]
     assert sheet["text"].startswith("Available stock · ")
-    assert "BOPP Corona 20 mic 1000 mm: 1 roll, 500.00 kg" in sheet["text"]
+    assert "BOPP · Corona · 20 mic · 1,000 mm: 1 roll, 500.00 kg" in sheet["text"]
     for view, name in (("summary", "rollsync-stock-2"), ("rolls", "rollsync-stock-rolls-2")):
         response = await viewerClient.get(f"{OFFERS}/stock-sheet.xlsx", params={"view": view})
         assert (response.status_code, response.content[:2]) == (200, b"PK")

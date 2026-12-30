@@ -17,7 +17,9 @@ from app.constants.const_dispatch import (
     INVOICE_NO_PATTERN,
     DispatchProblem,
     DispatchStatus,
+    SwapResolution,
 )
+from app.constants.const_loads import SwapReason
 from app.constants.const_rolls import RollStatus, WeightBasis
 from app.core.pagination import Page, PageParams
 from app.schemas.schema_common import (
@@ -159,6 +161,8 @@ class DispatchFilters:
     search: str | None = None
     customerIds: tuple[int, ...] = ()
     status: DispatchStatus | None = None
+    # only dispatches with a swap waiting for an admin
+    needsReview: bool = False
     dateFrom: date | None = None
     dateTo: date | None = None
 
@@ -186,6 +190,8 @@ class DispatchListItemOut(ApiModel):
     vehicleNo: str | None
     status: DispatchStatus
     cancelReason: str | None
+    # a swap on it waits for an admin
+    needsReview: bool
 
 
 # Completed dispatches matching the filters (cancelled ones not counted).
@@ -233,6 +239,54 @@ class DispatchRollOut(ApiModel):
 class DispatchActionsOut(ApiModel):
     cancel: bool
     returnRolls: bool
+    resolveSwaps: bool
+
+
+# A roll of a swap as the review shows it, with where it is now.
+class SwapRollOut(ApiModel):
+    rollId: int
+    rollNo: str
+    film: str
+    treatment: str | None
+    micron: Decimal
+    widthMm: Decimal
+    weightKg: Decimal
+    locationCode: str | None
+    status: RollStatus
+    hold: DispatchHoldOut | None
+
+
+# A roll loaded in place of a held one. sameSpec: film, treatment, micron and
+# width match. resolution None: waiting for an admin.
+class DispatchSwapOut(ApiModel):
+    id: int
+    held: SwapRollOut
+    scanned: SwapRollOut
+    sameSpec: bool
+    reason: SwapReason
+    reasonNote: str | None
+    createdBy: PersonOut
+    createdAt: datetime
+    resolution: SwapResolution | None
+    resolutionNote: str | None
+    resolvedBy: PersonOut | None
+    resolvedAt: datetime | None
+
+
+# The loading list a dispatch was finalized from, and what it loaded.
+class DispatchLoadOut(ApiModel):
+    id: int
+    loadNo: str
+    finalizedAt: datetime | None
+    matched: int
+    swapped: int
+    loaded: int
+
+
+# What really happened to a swap's held roll.
+class SwapResolveIn(ApiModel):
+    resolution: SwapResolution
+    note: ShortText | None = None
 
 
 # One dispatch: its rolls in roll-number order, totals of the rolls still out,
@@ -256,6 +310,10 @@ class DispatchDetailOut(ApiModel):
     weightKg: Decimal
     returnedCount: int
     rolls: list[DispatchRollOut]
+    # a swap waits for an admin
+    needsReview: bool
+    load: DispatchLoadOut | None
+    swaps: list[DispatchSwapOut]
     actions: DispatchActionsOut
 
 

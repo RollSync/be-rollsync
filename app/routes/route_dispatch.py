@@ -2,7 +2,8 @@
 # sees the history and downloads its sheets; checking and confirming a
 # dispatch needs DISPATCH (and OVERRIDE_HOLDS, checked by the service, for a
 # roll held for another customer); cancelling and taking rolls back need
-# CANCEL_DISPATCH. Fixed paths are declared before /dispatches/{dispatchId}.
+# CANCEL_DISPATCH; deciding a swap needs RESOLVE_SWAPS. Fixed paths are
+# declared before /dispatches/{dispatchId}.
 
 from typing import Annotated
 
@@ -21,6 +22,7 @@ from app.dependencies.deps_dispatch import (
     getDispatchChangeService,
     getDispatchService,
     getDispatchSheetService,
+    getSwapReviewService,
 )
 from app.schemas.schema_dispatch import (
     DispatchCancelIn,
@@ -33,6 +35,7 @@ from app.schemas.schema_dispatch import (
     DispatchPageOut,
     DispatchPageQuery,
     DispatchReturnIn,
+    SwapResolveIn,
     TransportersOut,
 )
 from app.services.service_dispatch_changes import (
@@ -42,12 +45,15 @@ from app.services.service_dispatch_changes import (
 )
 from app.services.service_dispatch_sheets import DispatchSheetServiceInf
 from app.services.service_dispatches import DispatchServiceInf
+from app.services.service_swaps import SwapDecision, SwapReviewServiceInf
 
 router = APIRouter(prefix="/dispatches", tags=["dispatch"])
 
 DispatchService = Annotated[DispatchServiceInf, Depends(getDispatchService)]
 ChangeService = Annotated[DispatchChangeServiceInf, Depends(getDispatchChangeService)]
 SheetService = Annotated[DispatchSheetServiceInf, Depends(getDispatchSheetService)]
+SwapService = Annotated[SwapReviewServiceInf, Depends(getSwapReviewService)]
+SwapResolver = Annotated[AuthContext, Depends(require(Permission.RESOLVE_SWAPS))]
 Params = Annotated[PageParams, Depends(pageParams)]
 Viewer = Annotated[AuthContext, Depends(require(Permission.VIEW_STOCK))]
 Dispatcher = Annotated[AuthContext, Depends(require(Permission.DISPATCH))]
@@ -142,3 +148,12 @@ async def returnDispatchRolls(
     dispatchId: int, body: DispatchReturnIn, context: Canceller, service: ChangeService
 ) -> RestResponse[DispatchDetailOut]:
     return sendSuccessResponse(await service.returnRolls(context, DispatchReturn(dispatchId, body)))
+
+
+# Decide what really happened to a swap's held roll.
+@router.post("/{dispatchId}/swaps/{swapId}/resolve")
+async def resolveSwap(
+    dispatchId: int, swapId: int, body: SwapResolveIn, context: SwapResolver, service: SwapService
+) -> RestResponse[DispatchDetailOut]:
+    decision = SwapDecision(dispatchId=dispatchId, swapId=swapId, body=body)
+    return sendSuccessResponse(await service.resolve(context, decision))

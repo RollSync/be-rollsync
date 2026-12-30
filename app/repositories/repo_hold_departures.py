@@ -15,7 +15,12 @@ from app.models.model_inwards import Roll, RollMovement
 from app.models.model_masters import Customer
 from app.models.model_users import User
 
-LEAVING_MOVES = (MovementType.RELEASE, MovementType.EXPIRE, MovementType.DISPATCH)
+LEAVING_MOVES = (
+    MovementType.RELEASE,
+    MovementType.EXPIRE,
+    MovementType.DISPATCH,
+    MovementType.MARK_MISSING,
+)
 
 
 # A roll that left a hold, with who moved it (None = the system) and, when it

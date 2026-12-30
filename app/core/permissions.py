@@ -23,8 +23,8 @@ class Permission(StrEnum):
     MANAGE_HOLDS = "manage_holds"  # create and release
     PACK = "pack"
     DISPATCH = "dispatch"
-    SCAN_LOADS = "scan_loads"  # scan onto a loading list, finalize it
-    SCAN_COUNTS = "scan_counts"
+    SCAN_LOADS = "scan_loads"  # start, scan, finish and finalize a loading list
+    SCAN_COUNTS = "scan_counts"  # start, scan and close a stock count
     RECONCILE = "reconcile"  # upload a packing list and run the check
     VIEW_PRICES = "view_prices"  # viewers never see prices
     MANAGE_OFFERS = "manage_offers"  # build and issue offers
@@ -36,9 +36,9 @@ class Permission(StrEnum):
     CANCEL_DISPATCH = "cancel_dispatch"  # cancel, or take a return
     WRITE_OFF = "write_off"
     CANCEL_INWARD = "cancel_inward"
-    MANAGE_COUNTS = "manage_counts"  # start, close, approve a stock count
+    MANAGE_COUNTS = "manage_counts"  # approve, recount or cancel a stock count
     DECIDE_RECONCILIATION = "decide_reconciliation"
-    RESOLVE_SWAPS = "resolve_swaps"
+    RESOLVE_SWAPS = "resolve_swaps"  # decide what happened to a swapped held roll
     MANAGE_PRICES = "manage_prices"
     MANAGE_STOCK_LEVELS = "manage_stock_levels"
     MANAGE_FILMS = "manage_films"  # films and treatments

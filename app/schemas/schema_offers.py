@@ -96,7 +96,7 @@ class OfferHoldOut(ApiModel):
 
 
 # One row of the Offers list. specSummary: the films and microns offered
-# ("BOPP Gloss 20 mic · +1 more").
+# ("BOPP · Gloss · 20 mic · +1 more").
 class OfferListItemOut(ApiModel):
     id: int
     offerNo: str

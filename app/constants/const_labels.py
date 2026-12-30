@@ -28,7 +28,6 @@ LABEL_ROLLS_NOT_FOUND = (
 )
 # How the label's lines read.
 LABEL_DATE_FORMAT = "%d %b %Y"
-LABEL_SPEC_SEPARATOR = " · "
 # "20 µ x 1,250 mm" with a multiplication sign (written as its escape)
 LABEL_SIZE_TEXT = "{micron} µ \u00d7 {width} mm"
 LABEL_WEIGHT_TEXT = MappingProxyType({"net": "Net {kg} kg", "gross": "Gross {kg} kg"})

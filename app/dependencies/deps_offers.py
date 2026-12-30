@@ -24,6 +24,7 @@ from app.dependencies.deps_notify import TEMPLATES_PATH
 from app.dependencies.deps_reports import buildWorkbookMaker
 from app.dependencies.deps_rolls import ManyIds, ManyNumbers, ManyTexts, buildRollService
 from app.pkg.templates.renderer import TemplateRenderer
+from app.repositories.repo_dispatch_rolls import DispatchRollRepository
 from app.repositories.repo_masters import CustomerRepository
 from app.repositories.repo_offers import OfferRepository
 from app.repositories.repo_prices import PriceRepository
@@ -53,7 +54,7 @@ from app.services.service_offer_expiry import (
     OfferExpiryServiceInf,
 )
 from app.services.service_offer_files import OfferFreezer
-from app.services.service_offer_lines import OfferLinePricer
+from app.services.service_offer_lines import OfferLinePricer, OfferLinePricerDependencies
 from app.services.service_offers import (
     CandidateQuery,
     OfferService,
@@ -83,7 +84,13 @@ def getLetterheadService(session: DbSession, kit: KitDep) -> LetterheadServiceIn
 
 
 def buildOfferPricer(session: AsyncSession) -> OfferLinePricer:
-    return OfferLinePricer(RollRepository(session), PriceRepository(session))
+    return OfferLinePricer(
+        OfferLinePricerDependencies(
+            rolls=RollRepository(session),
+            prices=PriceRepository(session),
+            dispatchRolls=DispatchRollRepository(session),
+        )
+    )
 
 
 def buildOfferService(session: AsyncSession, kit: FileKit) -> OfferServiceInf:

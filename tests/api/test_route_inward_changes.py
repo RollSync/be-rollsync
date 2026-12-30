@@ -20,6 +20,7 @@ from tests.api.test_route_inwards import (
     upload,
 )
 from tests.support.accounts import DbProbe
+from tests.support.loads import madeLoad, scanned
 
 
 async def receive(
@@ -175,7 +176,7 @@ async def testAnInwardWhoseRollsMovedCanNotBeCancelled(
     refused = await cancel(adminClient, received["id"])
     assert refused.status_code == 400
     assert refused.json()["message"] == (
-        "1 roll has moved since it arrived, so this inward can't be cancelled"
+        "1 roll has moved, or was offered, loaded or counted, so this inward can't be cancelled"
     )
     assert refused.json()["data"] == {"touchedRolls": 1}
     await adminClient.post(f"{API}/rolls/{rollId}/restore", json={"version": 2, "reason": "Found"})
@@ -226,3 +227,17 @@ async def testTheTemplateReadsBackAsADelivery(
     assert uploaded.status_code == 200, uploaded.text
     draft = uploaded.json()["data"]
     assert (draft["rowCount"], draft["problemRows"]) == (1, 0)
+
+
+async def testAnInwardWithARollScannedOnALoadingListCanNotBeCancelled(
+    staffClient: AsyncClient,
+    adminClient: AsyncClient,
+    masters: dict[str, int],
+    customers: dict[str, int],
+) -> None:
+    received = await receive(staffClient, masters["mill"])
+    made = await madeLoad(staffClient, customerId=customers["prime"])
+    await scanned(staffClient, made["id"], "S1")
+    actions = (await inward(adminClient, received["id"]))["actions"]
+    assert actions["touchedRolls"] == 1
+    assert (await cancel(adminClient, received["id"])).status_code == 400

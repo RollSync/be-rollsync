@@ -30,7 +30,8 @@ from app.models.model_inwards import Roll, RollMovement
 
 # A status move of one roll: its type, who made it (None = the system), why,
 # the hold it is about (hold, release, expire, or the hold a dispatched roll
-# left) and the dispatch (dispatch, return).
+# left), the dispatch (dispatch, return) and the stock count whose approval
+# made it.
 @dataclass(frozen=True)
 class RollMove:
     type: MovementType
@@ -38,6 +39,7 @@ class RollMove:
     reason: str | None
     holdId: int | None = None
     dispatchId: int | None = None
+    countId: int | None = None
 
 
 # The fields a caller may change in a roll now, whether a reason is needed,
@@ -71,6 +73,7 @@ class RollStateMachine:
             reason=move.reason,
             holdId=move.holdId,
             dispatchId=move.dispatchId,
+            countId=move.countId,
         )
         roll.status = transition.toStatus.value
         return movement
@@ -117,14 +120,16 @@ class RollEditPolicy:
         return MILL_ROLL_NO_FIELD, NO_MILL_NUMBER
 
 
-# Who may make each move by hand (restoring undoes a write-off, so it needs
-# the same). Expiry is the system's alone.
+# Who may make each move by hand (restoring undoes a write-off and marking a
+# missing roll found undoes a loss, so both need the same). Expiry is the
+# system's alone; rolls are marked missing by a count or a swap decision.
 MOVE_PERMISSIONS = MappingProxyType(
     {
         MovementType.HOLD: Permission.MANAGE_HOLDS,
         MovementType.RELEASE: Permission.MANAGE_HOLDS,
         MovementType.WRITE_OFF: Permission.WRITE_OFF,
         MovementType.RESTORE: Permission.WRITE_OFF,
+        MovementType.FOUND: Permission.WRITE_OFF,
     }
 )
 

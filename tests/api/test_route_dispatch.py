@@ -72,7 +72,7 @@ async def testDispatchingSendsTheRollsOutAndClosesTheirHold(
     assert detail["dispatch"]["customer"]["name"] == "Prime Flexipack"
     event = detail["history"][0]
     assert (event["kind"], event["dispatch"]["dispatchNo"]) == ("dispatch", made["dispatchNo"])
-    assert made["actions"] == {"cancel": False, "returnRolls": False}
+    assert made["actions"] == {"cancel": False, "returnRolls": False, "resolveSwaps": False}
 
 
 async def testARetryReturnsTheSameDispatch(
@@ -175,7 +175,7 @@ async def testAnAdminCanReturnSomeRollsThenCancelTheRest(
         staffClient, customers["prime"], [stock["S 1"], stock["S 2"], stock["S 3"]]
     )
     seen = await dispatch(adminClient, made["id"])
-    assert seen["actions"] == {"cancel": True, "returnRolls": True}
+    assert seen["actions"] == {"cancel": True, "returnRolls": True, "resolveSwaps": False}
     forbidden = await staffClient.post(
         f"{DISPATCHES}/{made['id']}/returns", json={"rollIds": [stock["S 3"]], "reason": "Torn"}
     )
@@ -219,7 +219,7 @@ async def testAnAdminCanReturnSomeRollsThenCancelTheRest(
     }
     assert changes["dispatch.cancel"]["status"] == {"old": "completed", "new": "cancelled"}
     assert changes["dispatch.cancel"]["rollsOut"] == {"old": 2, "new": 0}
-    assert gone["actions"] == {"cancel": False, "returnRolls": False}
+    assert gone["actions"] == {"cancel": False, "returnRolls": False, "resolveSwaps": False}
     statuses = await db.fetch("SELECT status FROM rolls")
     assert {row["status"] for row in statuses} == {"available"}
     twice = await adminClient.post(f"{DISPATCHES}/{made['id']}/cancel", json={"reason": "Again"})
