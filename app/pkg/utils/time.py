@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, time, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 RFC3339_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -27,3 +27,8 @@ def todayIn(zone: tzinfo) -> date:
 # When the day starts in the zone (local midnight, timezone-aware).
 def startOfDay(day: date, zone: tzinfo) -> datetime:
     return datetime.combine(day, time.min, tzinfo=zone)
+
+
+# The last moment of the day in the zone (the next midnight less 1 µs).
+def endOfDay(day: date, zone: tzinfo) -> datetime:
+    return startOfDay(day + timedelta(days=1), zone) - timedelta(microseconds=1)

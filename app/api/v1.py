@@ -18,11 +18,14 @@ from app.routes import (
     route_mfa,
     route_notify,
     route_offers,
+    route_overview,
     route_packing,
     route_prices,
+    route_reconciliation,
     route_reports,
     route_rolls,
     route_settings,
+    route_stock_levels,
     route_users,
 )
 
@@ -47,3 +50,6 @@ apiRouter.include_router(route_prices.router)
 apiRouter.include_router(route_offers.router)
 apiRouter.include_router(route_loads.router)
 apiRouter.include_router(route_counts.router)
+apiRouter.include_router(route_overview.router)
+apiRouter.include_router(route_stock_levels.router)
+apiRouter.include_router(route_reconciliation.router)

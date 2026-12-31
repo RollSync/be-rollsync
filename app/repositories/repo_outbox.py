@@ -57,6 +57,9 @@ class OutboxRepositoryInf(ABC):
     @abstractmethod
     async def deleteFinished(self, createdBefore: datetime) -> int: ...
 
+    @abstractmethod
+    async def hasEvent(self, eventKey: str) -> bool: ...
+
 
 class OutboxRepository(BaseRepository[NotificationOutbox], OutboxRepositoryInf):
     model = NotificationOutbox
@@ -131,6 +134,15 @@ class OutboxRepository(BaseRepository[NotificationOutbox], OutboxRepositoryInf):
             .values(**values)
         )
         return rowCount(await self.session.execute(statement)) == 1
+
+    # Whether a message for this event was queued for anyone (dedupe keys
+    # start with the event key).
+    async def hasEvent(self, eventKey: str) -> bool:
+        prefix = eventKey.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        statement = select(NotificationOutbox.id).where(
+            NotificationOutbox.dedupeKey.like(prefix + ":%", escape="\\")
+        )
+        return await self.session.scalar(statement.limit(1)) is not None
 
     # Delete sent and expired rows created before the cut-off (dead rows stay
     # for an admin to look at). Returns how many.

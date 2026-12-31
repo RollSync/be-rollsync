@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.constants.const_notify import (
+    ADMIN_DEFAULT_KINDS,
     CHANNEL_DEFAULTS,
     CHANNEL_EMAIL,
     CHANNEL_WHATSAPP,
@@ -20,6 +21,7 @@ from app.constants.const_notify import (
     SECURITY_EVENT_KEY_FORMAT,
 )
 from app.constants.const_settings import SETTING_QUIET_HOURS
+from app.core.permissions import Role
 from app.models.model_users import User
 from app.pkg.utils.time import nowUtc
 from app.repositories.repo_notify_prefs import NotifyPrefRepositoryInf
@@ -35,6 +37,7 @@ class Recipient:
     email: str
     phone: str | None = None
     whatsappOptedIn: bool = False
+    isAdmin: bool = False
 
 
 # Something to tell a user. eventKey names the event once (e.g. "security:42");
@@ -72,12 +75,13 @@ class SecurityAlert:
     details: dict[str, Any]
 
 
-# How a kind reaches a user: whether it is urgent, and the user's saved
-# choices (channel -> on/off).
+# How a kind reaches a user: whether it is urgent, the user's saved choices
+# (channel -> on/off) and what an unsaved channel means for this user.
 @dataclass(frozen=True)
 class ChannelChoices:
     urgent: bool
     saved: Mapping[str, bool]
+    defaults: Mapping[str, bool] = CHANNEL_DEFAULTS
 
 
 # A row to write: the channel and the address on it.
@@ -122,6 +126,7 @@ class NotifyService(NotifyServiceInf):
         choices = ChannelChoices(
             urgent=await self.prefs.isUrgent(notice.kind),
             saved=await self.prefs.choices(recipient.userId, notice.kind),
+            defaults=channelDefaults(notice.kind, recipient.isAdmin),
         )
         sendAfter = None if choices.urgent else heldUntil(await self.quietHoursEnd(), notice)
         queued = 0
@@ -171,7 +176,16 @@ def recipientOf(user: User) -> Recipient:
         email=user.email,
         phone=user.phone,
         whatsappOptedIn=user.whatsappOptInAt is not None,
+        isAdmin=user.role == Role.ADMIN,
     )
+
+
+# Each channel's on/off before the user chooses: as CHANNEL_DEFAULTS, except
+# that a kind for admins by default is off for everyone else.
+def channelDefaults(kind: str, isAdmin: bool) -> Mapping[str, bool]:
+    if kind in ADMIN_DEFAULT_KINDS and not isAdmin:
+        return dict.fromkeys(CHANNEL_DEFAULTS, False)
+    return CHANNEL_DEFAULTS
 
 
 # Each channel the recipient gets this kind on, with the address to use.
@@ -179,7 +193,7 @@ def recipientOf(user: User) -> Recipient:
 # opt-in as well as their choice.
 def routesFor(recipient: Recipient, choices: ChannelChoices) -> list[Route]:
     def wanted(channel: str) -> bool:
-        return choices.saved.get(channel, CHANNEL_DEFAULTS[channel])
+        return choices.saved.get(channel, choices.defaults[channel])
 
     routes = []
     if choices.urgent or wanted(CHANNEL_EMAIL):

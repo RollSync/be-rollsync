@@ -1,0 +1,8 @@
+{{ spec }} is low on stock: {{ freeKg }} kg free in {{ freeRolls }} {% if freeRolls == 1 %}roll{% else %}rolls{% endif %} (held rolls not counted).
+The level is{% if minKg %} {{ minKg }} kg{% endif %}{% if minKg and minRolls %} and{% endif %}{% if minRolls %} {{ minRolls }} {% if minRolls == 1 %}roll{% else %}rolls{% endif %}{% endif %}.
+
+You won't hear about this spec again until its stock is back above the level.
+{{ appUrl }}/master-data/low-stock
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

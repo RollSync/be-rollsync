@@ -17,6 +17,7 @@ from app.constants.const_rolls import (
 )
 from app.models.model_holds import Hold, HoldItem
 from app.models.model_inwards import Inward, Roll
+from app.models.model_loads import DispatchLoadScan
 from app.models.model_masters import Customer, Supplier
 from app.repositories.base_repository import AnySelect, containsPattern
 from app.schemas.schema_rolls import RollFilters, RollOrder
@@ -125,7 +126,21 @@ def rollConditions(filters: RollFilters, withTab: bool) -> list[ColumnElement[bo
         conditions.append(Inward.receivedOn <= filters.receivedTo)
     if filters.customerIds:
         conditions.append(heldFor(filters.customerIds))
+    if filters.offTrucks:
+        conditions.append(~onTruck(Roll.id))
     return conditions
+
+
+# The roll is on the truck of an active loading list.
+def onTruck(rollId: Any) -> ColumnElement[bool]:
+    return exists(
+        select(DispatchLoadScan.id).where(
+            DispatchLoadScan.rollId == rollId,
+            DispatchLoadScan.onLoad.is_(True),
+            DispatchLoadScan.loadActive.is_(True),
+            DispatchLoadScan.removedAt.is_(None),
+        )
+    )
 
 
 # The roll's open hold item (a roll is in at most one open hold).

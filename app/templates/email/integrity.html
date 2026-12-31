@@ -1,0 +1,9 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;">The hourly stock check found <strong>{{ rolls }}</strong> whose status doesn't agree with the rest of the records:</p>
+<ul style="margin:0 0 12px;padding-left:20px;">
+{% for item in issues %}<li><strong>{{ item.rollNo }}</strong> ({{ item.status }}): {{ item.issue }}</li>
+{% endfor %}{% if more %}<li>and {{ more }} more</li>{% endif %}
+</ul>
+<p style="margin:0;">Nothing was changed. Please look at these rolls in the <a href="{{ appUrl }}/audit-log" style="color:#1d5fd1;">audit log</a>.</p>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;"><strong>{{ spec }}</strong> is low on stock: {{ freeKg }} kg free in {{ freeRolls }} {% if freeRolls == 1 %}roll{% else %}rolls{% endif %} (held rolls not counted).</p>
+<p style="margin:0 0 12px;">The level is{% if minKg %} {{ minKg }} kg{% endif %}{% if minKg and minRolls %} and{% endif %}{% if minRolls %} {{ minRolls }} {% if minRolls == 1 %}roll{% else %}rolls{% endif %}{% endif %}.</p>
+<p style="margin:0;">You won't hear about this spec again until its stock is back above the level. <a href="{{ appUrl }}/master-data/low-stock" style="color:#1d5fd1;">See the levels</a>.</p>
+{% endblock %}

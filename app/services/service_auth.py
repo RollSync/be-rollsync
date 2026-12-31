@@ -16,9 +16,10 @@ from app.constants.const_audit import (
     ACTION_SESSION_REVOKE_OTHERS,
     AuditEntity,
 )
-from app.constants.const_auth import UNKNOWN_CLIENT_IP
+from app.constants.const_auth import UNKNOWN_CLIENT_IP, MfaMode
 from app.constants.const_notify import SUBJECT_NEW_DEVICE, TEMPLATE_NEW_DEVICE
-from app.core.auth import Actor, AuthContext, ClientInfo, StageFacts, stageOf
+from app.constants.const_settings import SETTING_MFA_MODE
+from app.core.auth import Actor, AuthContext, ClientInfo, StageFacts, asksForCode, stageOf
 from app.core.database import transaction
 from app.core.errors.domain import ResourceNotFound, ValidationError
 from app.core.errors.http import RateLimited, Unauthorized
@@ -43,6 +44,7 @@ from app.schemas.schema_auth import (
 from app.services.service_audit import AuditEntry, AuditServiceInf
 from app.services.service_notify import NotifyServiceInf, SecurityAlert, recipientOf
 from app.services.service_sessions import IssuedSession, NewSession, SessionServiceInf
+from app.services.service_settings import SettingsServiceInf
 from app.services.service_users import FailedLogin, LoginKey, UserServiceInf
 
 
@@ -82,6 +84,7 @@ class AuthServiceDependencies:
     sessions: SessionServiceInf
     audit: AuditServiceInf
     notify: NotifyServiceInf
+    settings: SettingsServiceInf
 
 
 class AuthServiceInf(ABC):
@@ -117,6 +120,7 @@ class AuthService(AuthServiceInf):
         self.sessions = dependencies.sessions
         self.audit = dependencies.audit
         self.notify = dependencies.notify
+        self.settings = dependencies.settings
 
     # The caller behind a session cookie. Raises Unauthorized without a live session.
     async def authenticate(self, token: str | None, ip: str | None) -> AuthContext:
@@ -124,9 +128,13 @@ class AuthService(AuthServiceInf):
             raise Unauthorized()
         async with transaction(self.session):
             found = await self.sessions.resolve(token)
+            mode = await self.mfaMode() if found is not None else MfaMode.ADMINS
         if found is None:
             raise Unauthorized("Your session has ended. Sign in again")
-        return contextOf(found, ip)
+        return contextOf(found, SessionAccess(ip=ip, mfaMode=mode))
+
+    async def mfaMode(self) -> MfaMode:
+        return MfaMode(await self.settings.getText(SETTING_MFA_MODE))
 
     # Check the email and password and open a session (pending its 2FA step
     # when the user has 2FA). A wrong email and a wrong password get the same
@@ -164,8 +172,9 @@ class AuthService(AuthServiceInf):
         return matches and row is not None and row.user.isActive
 
     async def openSession(self, row: UserRow, client: ClientInfo) -> IssuedSession:
+        mfaPending = asksForCode(await self.mfaMode(), row.mfaEnabled)
         issued = await self.sessions.start(
-            NewSession(userId=row.user.id, mfaPending=row.mfaEnabled, client=client)
+            NewSession(userId=row.user.id, mfaPending=mfaPending, client=client)
         )
         await self.users.recordLogin(row.user.id)
         entry = AuditEntry(
@@ -221,6 +230,7 @@ class AuthService(AuthServiceInf):
             permissions=permissionsOf(context.role),
             stage=context.stage.value,
             mfaEnabled=context.mfaEnabled,
+            mfaMode=context.mfaMode.value,
         )
 
     # Change one's own password. Every other session ends and this one gets a
@@ -289,7 +299,14 @@ class AuthService(AuthServiceInf):
         return RevokedOut(revoked=revoked)
 
 
-def contextOf(found: SessionWithUser, ip: str | None) -> AuthContext:
+# Where a request came from, and the 2FA mode in force.
+@dataclass(frozen=True)
+class SessionAccess:
+    ip: str | None
+    mfaMode: MfaMode
+
+
+def contextOf(found: SessionWithUser, access: SessionAccess) -> AuthContext:
     user = found.user
     role = Role(user.role)
     facts = StageFacts(
@@ -297,6 +314,7 @@ def contextOf(found: SessionWithUser, ip: str | None) -> AuthContext:
         role=role,
         mfaEnabled=found.mfaEnabled,
         mustChangePassword=user.mustChangePassword,
+        mfaMode=access.mfaMode,
     )
     return AuthContext(
         sessionId=found.session.id,
@@ -307,7 +325,8 @@ def contextOf(found: SessionWithUser, ip: str | None) -> AuthContext:
         stage=stageOf(facts),
         mfaEnabled=found.mfaEnabled,
         mfaVerifiedAt=found.session.mfaVerifiedAt,
-        ip=ip,
+        ip=access.ip,
+        mfaMode=access.mfaMode,
     )
 
 

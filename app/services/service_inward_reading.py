@@ -1,7 +1,7 @@
-# Reading a delivery file (.xlsx or .csv) into rows of the review grid: the
-# header row is found by column names and their aliases, ditto marks are
-# filled down, and the slip's totals line is skipped. Blocking work: callers
-# run it on a worker thread, a batch of rows at a time.
+# Reading a delivery file or a supplier's packing list (.xlsx or .csv) into
+# rows: the header row is found by column names and their aliases, ditto
+# marks are filled down, and the slip's totals line is skipped. Blocking
+# work: callers run it on a worker thread, a batch of rows at a time.
 
 import re
 from abc import ABC, abstractmethod
@@ -28,6 +28,7 @@ from app.constants.const_inward import (
     INWARD_FIELDS,
     ROLL_NO_FIELD,
     TOTALS_ROW_PATTERN,
+    InwardFieldRule,
 )
 from app.constants.const_rolls import RollNumberMode
 from app.pkg.excel.csv_reader import CsvOptions, CsvReader
@@ -47,6 +48,23 @@ class DeliveryFile:
     mode: RollNumberMode
 
 
+# A sheet's columns: the rules each column is read by, and the column whose
+# value tells a roll's row from the totals line.
+@dataclass(frozen=True)
+class SheetColumns:
+    rules: tuple[InwardFieldRule, ...]
+    mode: RollNumberMode
+    rollNoField: str
+
+
+# Any sheet to read: the file and its columns.
+@dataclass(frozen=True)
+class SheetFile:
+    source: BinaryIO
+    fileType: FileType
+    columns: SheetColumns
+
+
 # One row as read: its row number in the file, its values by field key, and
 # the fields copied from the row above.
 @dataclass(frozen=True)
@@ -61,6 +79,10 @@ class DeliveryReaderInf(ABC):
     @abstractmethod
     def rows(self, delivery: DeliveryFile) -> Generator[ReadRow]: ...
 
+    # Any sheet by its own columns; raises SheetError as rows does.
+    @abstractmethod
+    def sheetRows(self, sheet: SheetFile) -> Generator[ReadRow]: ...
+
 
 class DeliveryReader(DeliveryReaderInf):
     # maxRows: the most rows a file may have (IMPORT_MAX_ROWS).
@@ -69,17 +91,22 @@ class DeliveryReader(DeliveryReaderInf):
         self.dittoMarks = DittoMarks(DITTO_MARKS)
         self.totalsPattern = re.compile(TOTALS_ROW_PATTERN)
 
+    def rows(self, delivery: DeliveryFile) -> Generator[ReadRow]:
+        columns = SheetColumns(rules=INWARD_FIELDS, mode=delivery.mode, rollNoField=ROLL_NO_FIELD)
+        return self.sheetRows(SheetFile(delivery.source, delivery.fileType, columns))
+
     # Closing this generator closes the readers under it at once (while the
     # file is still open), not whenever they are garbage-collected.
-    def rows(self, delivery: DeliveryFile) -> Generator[ReadRow]:
-        scanner = TableScanner(columnsFor(delivery.mode), self.scanLimits())
-        filler = DittoFiller(self.dittoMarks, [rule.key for rule in INWARD_FIELDS if rule.ditto])
+    def sheetRows(self, sheet: SheetFile) -> Generator[ReadRow]:
+        columns = sheet.columns
+        scanner = TableScanner(columnsFor(columns), self.scanLimits())
+        filler = DittoFiller(self.dittoMarks, [rule.key for rule in columns.rules if rule.ditto])
         with (
-            closing(sheetReader(delivery).rows()) as sheetRows,
+            closing(sheetReader(sheet).rows()) as sheetRows,
             closing(scanner.scan(sheetRows)) as rows,
         ):
             for row in rows:
-                if self.isTotalsRow(row):
+                if self.isTotalsRow(row, columns.rollNoField):
                     continue
                 filled = filler.fill(row.values)
                 yield ReadRow(rowNo=row.number, values=filled.values, filled=filled.filled)
@@ -92,8 +119,8 @@ class DeliveryReader(DeliveryReaderInf):
         )
 
     # A cell says "Total" and the row has no roll number besides that label.
-    def isTotalsRow(self, row: DataRow) -> bool:
-        rollNo = row.values.get(ROLL_NO_FIELD)
+    def isTotalsRow(self, row: DataRow, rollNoField: str) -> bool:
+        rollNo = row.values.get(rollNoField)
         if rollNo is not None and not self.isTotalsLabel(rollNo):
             return False
         return any(cell is not None and self.isTotalsLabel(cell) for cell in row.cells)
@@ -103,25 +130,25 @@ class DeliveryReader(DeliveryReaderInf):
 
 
 # The header names each column is known by: its label, its key and its aliases.
-def columnsFor(mode: RollNumberMode) -> list[ColumnSpec]:
+def columnsFor(columns: SheetColumns) -> list[ColumnSpec]:
     return [
         ColumnSpec(
             key=rule.key,
             aliases=(rule.label, rule.key, *rule.aliases),
-            required=rule.isRequired(mode),
+            required=rule.isRequired(columns.mode),
         )
-        for rule in INWARD_FIELDS
+        for rule in columns.rules
     ]
 
 
-def sheetReader(delivery: DeliveryFile) -> SheetReader:
-    if delivery.fileType == FileType.XLSX:
+def sheetReader(sheet: SheetFile) -> SheetReader:
+    if sheet.fileType == FileType.XLSX:
         limits = XlsxLimits(
             cells=CELL_LIMITS,
             maxUnzippedBytes=XLSX_MAX_UNZIPPED_BYTES,
             maxZipEntries=XLSX_MAX_ZIP_ENTRIES,
         )
-        return XlsxReader(delivery.source, limits)
+        return XlsxReader(sheet.source, limits)
     options = CsvOptions(
         cells=CELL_LIMITS,
         encodings=CSV_ENCODINGS,
@@ -129,4 +156,4 @@ def sheetReader(delivery: DeliveryFile) -> SheetReader:
         sniffBytes=CSV_SNIFF_BYTES,
         chunkBytes=UPLOAD_CHUNK_BYTES,
     )
-    return CsvReader(delivery.source, options)
+    return CsvReader(sheet.source, options)

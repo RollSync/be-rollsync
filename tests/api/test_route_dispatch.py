@@ -11,7 +11,7 @@ from httpx import AsyncClient
 
 from tests.api.test_route_inwards import setSetting
 from tests.api.test_route_rolls import ROWS, fieldErrors, receive, roll, rollIds
-from tests.support.accounts import DbProbe
+from tests.support.accounts import DbProbe, UserSeed
 from tests.support.dispatch import DISPATCHES, check, createDispatch, dispatch, madeDispatch
 from tests.support.holds import hold, madeHold
 from tests.support.sheets import sheetFacts
@@ -133,6 +133,7 @@ async def testARollHeldForAnotherCustomerNeedsAnAdminsReason(
     assert refused.json()["data"]["rolls"][0]["rollNo"] == "S 1"
     noReason = await createDispatch(adminClient, customers["prime"], [stock["S 1"]])
     assert "overrideReason" in fieldErrors(noReason)
+    await db.addUser(UserSeed(email="other.admin@example.com", role="admin"))
     allowed = await createDispatch(
         adminClient, customers["prime"], [stock["S 1"]], overrideReason="Apex agreed by phone"
     )
@@ -144,6 +145,8 @@ async def testARollHeldForAnotherCustomerNeedsAnAdminsReason(
         "SELECT reason FROM roll_movements WHERE roll_id = $1 AND type = 'dispatch'", stock["S 1"]
     )
     assert "Apex agreed by phone" in reason
+    told = await db.fetch("SELECT to_address FROM notification_outbox WHERE kind = 'override_used'")
+    assert [row["to_address"] for row in told] == ["other.admin@example.com"]
 
 
 async def testANotAvailableRollIsRefused(

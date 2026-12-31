@@ -23,9 +23,9 @@ while screen recording.
 |---|---|
 | Sign in (design 01) | Email and password; wrong-password errors; 5 wrong tries lock the email for 15 minutes |
 | 2FA code (31) | 6-digit code from the authenticator app, or a recovery code instead |
-| 2FA setup (32) | QR code, confirm with a code, recovery codes shown once. Admins are sent here until they set it up |
+| 2FA setup (32) | QR code, confirm with a code, recovery codes shown once. Who is sent here until they set it up follows **Settings → Security → Who must use 2FA** (default: admins) |
 | Forced password change | Every user created by an admin sets their own password at first sign-in |
-| Step-up dialog | Risky actions ask for a fresh 2FA code if the last one is older than 15 minutes |
+| Step-up dialog | Risky actions ask for a fresh 2FA code if the last one is older than 15 minutes. With **Who must use 2FA** set to **Nobody (2FA off)**, no code is asked at sign-in or here |
 | Your account | Signed-in devices (sign one out, or all others), new recovery codes, change password |
 | Users (16) | Add a user (temporary password shown once), change role (permissions gained and lost shown), reset password, reset 2FA, deactivate. A locked user shows "Locked until …" and an Unlock button |
 | Master data (15) | Customers, suppliers, films and treatments: list, search, add, edit |
@@ -41,7 +41,7 @@ while screen recording.
 | Labels (14) | Thermal labels, one per page: roll number, spec, weight, received date, QR and barcode. From an inward ("Print labels for these N rolls"), an Inventory selection or a roll. Size and copies, a live preview, Download PDF and Print. Sizes and title come from Settings |
 | Phone roll lookup (20) | User menu → **Phone roll lookup**: the phone camera reads a label's barcode or QR (or type the number) and shows the roll; open it or hold it for a customer |
 | My email alerts (33) | Your account → Email alerts: choose which alerts you get (urgent ones are locked on), the daily summary, and "Send me a test email" |
-| Packing (10) | Weigh the rolls of a hold or an Inventory selection on the scale: typed weights saved in one go, the difference from the expected weight shown (warning above **Dispatch weight variance**), a packing sheet in Excel |
+| Packing (10) | Weigh the rolls of a hold or an Inventory selection on the scale: typed weights saved in one go, the difference from the expected weight shown (warning above **Dispatch weight variance warning**), a packing sheet in Excel |
 | Dispatch (11, 12) | **New dispatch** from a hold or a selection: customer, invoice number (unique in the financial year), date, transporter, vehicle and LR number. Warnings for weight differences and for the customer's same-spec held rolls left behind. Closes the hold as dispatched; roll pages show the dispatch. Dispatches list with totals, filters, pre-dispatch sheet, dispatch sheet and Excel export. Admins take rolls back or cancel a dispatch, with a reason |
 | Prices (13) | General and customer prices per spec, with dates. Admins add, edit and end them (a fresh 2FA code is asked); staff see them; viewers never see prices anywhere |
 | Offers (21, 22) | A quote for a customer from available rolls, priced from the price list (the customer's own price first). Draft, preview PDF, **Issue** (frozen PDF and a WhatsApp image), **Send** by email with the PDF attached or mark it shared on WhatsApp, cancel, **Hold from offer** (the offer becomes accepted). Issued offers expire by themselves after **Valid until** |
@@ -52,6 +52,10 @@ while screen recording.
 | Swap review | On a dispatch that needs review, an admin decides each swap: **Swap confirmed** (the held roll goes back to stock), **Both went** (it joins the dispatch) or **Investigate** (it's marked missing). Until then the dispatch can't be cancelled. Dispatch history filters **Needs review** |
 | Mark found | Roll details: an admin marks a missing roll found, with a reason, and it is available again |
 | Stock count (27, 28, 29) | Desktop → **Stock count**: start a count of the whole warehouse, some bays or a spec (one open at a time; blind counts hide the expected number from staff). Phone → **Count**: pick the bay, scan; rolls found elsewhere and odd statuses are noted. **Close**: matched, missing, in the wrong place and unexpected rolls, with Excel. An admin picks a fix for each (mark missing, write off, move to the bay found, restore, or no change) and **Approves**; or **Recount** the rows ticked, or **Cancel** |
+| Overview (02) | The first page: rolls in stock, available, on hold (and in how many holds), dispatched this month; **Needs attention** (packing lists to decide, low stock, dispatches to review, counts waiting, stock problems), **Holds ending soon**, recent dispatches, available stock by film; **Export summary** to Excel. A bell beside your name shows how many things need attention |
+| Reports (13) | **Closing stock** as on any date (today live, a month end from the saved month-end figures, any other day rebuilt from the roll movements), grouped by spec, film or supplier, with filters; **Dispatches** and **Inwards** summaries for a period (by customer/supplier, film or spec). Each has **Download Excel**. Everyone signed in can see Reports |
+| Low-stock levels (35) | Master data → **Low-stock levels**: an admin sets a minimum (rolls and/or kg) for a spec, and the margin stock must climb above it before the alert closes. Each level shows **OK** or **Low**. Staff and viewers see them |
+| Packing-list check (30) | On an inward, **Check packing list**: upload the supplier's list (Excel or CSV) with its number and what its weights are (net or gross). Every roll is compared by its number (spaces, dots, dashes and case don't matter), or per spec when the list has no roll numbers: **Matched**, **Weight mismatch** (beyond the film's tolerance), **Spec mismatch**, **Missing** and **Extra**. An admin decides each difference (accept, claim, reject: a rejected roll is written off) and **Save decisions**; **Claim sheet (PDF)** on the letterhead lists what is claimed (it needs **Settings → Offer letterhead** filled in). **Upload a new list** replaces the old one. The inward shows its check status, and its supplier can't change once a list is checked |
 | App shell | Sidebar filtered by role (admin, staff, viewer), top bar with the roll lookup |
 
 ### Emails (to the local Mailpit inbox, sent by the worker)
@@ -61,11 +65,16 @@ while screen recording.
 | New sign-in to your RollSync account | A user signs in from a browser or network they haven't used in the last 90 days, and they've signed in before |
 | Two-factor sign-in was reset | An admin resets a user's 2FA |
 | Test email from RollSync | You press "Send me a test email" on My email alerts (one a minute; sent even in quiet hours) |
-| A hold ends soon | A hold comes within **Alert: hold expiring (hours)** of its end (default 6). Once per hold, and again only if its end is moved. To whoever made the hold, or the admins if that person is inactive |
+| A hold ends soon | A hold comes within **Settings → Email → Hold ending soon alert** of its end (default 6). Once per hold, and again only if its end is moved. To whoever made the hold, or the admins if that person is inactive |
 | A hold expired | The worker ended a hold and its rolls went back to stock |
 | Dispatch needs review | A loading list was finalized with a swap. To every admin, at once (urgent), with a link to the dispatch |
 | Stock count waiting for approval | A count was closed. To every admin, with a link to the count's results |
 | Offer from your company | **Send** on an issued offer, to the customer's email (or the address typed). The offer PDF is attached. Sent at once, quiet hours don't apply |
+| Packing list for IN-… has … differences | A packing list was uploaded and some lines don't match. To every admin, with a link to the check |
+| Low stock: … (the spec) | The hourly check finds a spec below its low-stock level. To every active user, once, until stock climbs back past the margin |
+| Stock integrity check: … to look at | The hourly check finds rolls whose records disagree (for example a held roll with no open hold). To every admin, at once (urgent) |
+| … used the hold override on D-… | An admin dispatched a roll held for another customer. To the other active admins |
+| RollSync daily summary · … (the day) | Once a day, within the hour after the time set in **Settings → Email → Daily summary email**: yesterday's dispatches and inwards, open holds and work waiting. On for admins by default; others can turn it on in My email alerts |
 
 The two hold emails are not urgent, so they wait for the end of **quiet hours** (default 21:00–07:00),
 except "ends soon" for a hold that would end before quiet hours finish: that one goes at once, since
@@ -76,10 +85,7 @@ screen to the admin.
 
 ### Not built yet
 
-The Overview numbers and Reports show "Coming soon". Checking a supplier's packing list against
-what arrived (design 30) comes later. Low-stock alerts and the daily
-summary can be chosen on My email alerts but are not sent yet: the features that raise them come
-next.
+Everything in the designs is built. Going live on AWS is the next and last step.
 
 ---
 
@@ -570,12 +576,12 @@ offers.
     WhatsApp), and Excel by spec or by roll. A viewer can open it but not the offers.
 53. **Packing**: on the hold from step 50, **Pack**. Type the scale weights, **Save weights**: the difference
     from the expected weight shows, in amber above **Settings → Holds & dispatch → Dispatch weight
-    variance**. **Download packing sheet** gives the Excel. Two people saving the same rolls get "changed
+    variance warning**. **Download packing sheet** gives the Excel. Two people saving the same rolls get "changed
     by someone else" with their typed weights kept.
 54. **Dispatch**: on the hold, **Dispatch** (or tick rolls on Inventory → **Dispatch**).
     - Fill in the invoice number, date, transporter, vehicle and LR number. A held roll of the same
       spec for this customer left out is pointed out.
-    - **Download pre-dispatch sheet** works before you dispatch. **Dispatch** closes the hold as dispatched, the
+    - **Download pre-dispatch sheet** works before you dispatch. **Confirm dispatch** closes the hold as dispatched, the
       rolls show **Dispatched** in Inventory, and their pages show the dispatch card and history.
     - The same invoice number again in this financial year is refused under the field.
     - A roll held for another customer: staff are refused; an admin can go ahead with a reason.
@@ -644,6 +650,46 @@ the **Load** and **Count** tabs at the bottom), or on a phone at http://<your Ma
     those rolls, or **Cancel count**.
 67. **Audit log**: areas **Loading list** and **Stock count** show each list and count by number; a
     roll's history shows "Marked missing" and "Found".
+
+### Part 11: overview, reports, low stock, packing-list check and the 2FA switch
+
+Do Part 6 first with `docs/local/samples/delivery-mill-a.csv` (supplier Mill A; add the treatment
+**Corona Inside** in Master data if it's missing). Keep the worker running.
+
+68. **Overview** (any role): the cards, **Needs attention**, **Holds ending soon**, recent dispatches
+    and stock by film. **Export summary** downloads an Excel file. The bell beside your name shows
+    the number of things needing attention.
+69. **Low-stock levels** (admin): Master data → **Low-stock levels** → **Add level**: film BOPP, 20
+    mic, minimum rolls more than you have. The level shows **Low**. The worker checks every hour
+    (the first check is an hour after it starts): it then sends "Low stock: BOPP · 20 mic" to
+    everyone and Needs attention lists it. To see it at once, record this step after the worker has
+    been running for an hour. Lower the minimum well below your stock: at the next check the alert
+    closes.
+70. **Packing-list check** (staff uploads, admin decides): open the inward made from Part 6's file →
+    **Check packing list** → upload `docs/local/samples/packing-list-mill-a.csv`, list number
+    `PL-1001`, **Weights on the list are** Net → **Upload and check**. You see 2 matched (one
+    written "s44754" still matches "S 44754"), S 44752 **weight mismatch** (520 listed, 508.15
+    received), S 44753 **spec mismatch** (25 mic listed, 20 received), S 44756 **missing** and S
+    44755 **extra**. The admins get "Packing list for IN-… has 4 differences" and Overview lists it.
+71. **Decide** (admin): claim the weight and the missing roll, accept the extra roll, and **reject**
+    the spec mismatch, then **Save decisions**. The rejected roll is now written off (its page says
+    so). **Claim sheet (PDF)** shows the claimed lines on your letterhead; until **Settings → Offer
+    letterhead** is filled in (as for offers) it says what is missing instead. The inward shows
+    **Packing list checked**, and changing its supplier in **Edit delivery details** is now refused
+    with a message. **Upload a new list** would replace this one and clear the decisions.
+72. **Reports**: **Closing stock** as on today, grouped by spec, film and supplier; pick an earlier
+    date to see stock as it was then. **Dispatches** and **Inwards** for this month, each grouping.
+    **Download Excel** on each. A date in the future or a period longer than a year is refused.
+73. **Daily summary**: Settings → Email → **Daily summary email** set to the last half hour that has
+    passed (the list goes in half hours). Within 5 minutes the worker sends it to the admins (once a
+    day). Staff get it only if they turn it on in My email alerts.
+74. **An admin override**: as an admin, dispatch a roll held for another customer with a reason
+    (Part 9). The other admins get "… used the hold override on D-…".
+75. **The 2FA switch** (admin): Settings → Security → **Who must use 2FA**:
+    - **Nobody (2FA off)**: sign out and back in: no code is asked, Settings saves without a code,
+      and Your account says 2FA is turned off.
+    - **Everyone**: a staff user signing in is sent to set up 2FA.
+    - Put it back to **Admins (others may)**.
 
 ---
 

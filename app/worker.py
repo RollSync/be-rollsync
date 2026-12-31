@@ -13,6 +13,7 @@ from app.core.logs import LogOptions, getLogger, initLogger
 from app.dependencies.deps_files import FileKit, buildFileStore
 from app.dependencies.deps_notify import buildSendingKit
 from app.jobs.base_job import JobRunner, ScheduledJob
+from app.jobs.job_alerts import digestJob, stockAlertsJob, stockSnapshotJob
 from app.jobs.job_cleanup import cleanupJob
 from app.jobs.job_holds import holdExpiryJob, holdWarningsJob
 from app.jobs.job_inward_drafts import staleDraftsJob
@@ -33,6 +34,9 @@ def buildJobs(settings: Settings) -> tuple[ScheduledJob, ...]:
         holdWarningsJob(settings, getLogger("app.jobs.holdWarnings")),
         offerExpiryJob(settings, getLogger("app.jobs.offerExpiry")),
         loadAbandonJob(settings, getLogger("app.jobs.loadAbandon")),
+        stockAlertsJob(settings, getLogger("app.jobs.stockAlerts")),
+        digestJob(settings, getLogger("app.jobs.digest")),
+        stockSnapshotJob(settings, getLogger("app.jobs.stockSnapshot")),
     )
 
 

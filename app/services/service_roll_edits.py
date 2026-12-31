@@ -140,6 +140,14 @@ class RollEditServiceInf(ABC):
     @abstractmethod
     async def restore(self, context: AuthContext, request: RollRestore) -> RollDetailOut: ...
 
+    # The roll, locked until the caller's transaction ends.
+    @abstractmethod
+    async def lockedRoll(self, rollId: int) -> Roll: ...
+
+    # Move a locked roll, inside the caller's transaction, and audit it.
+    @abstractmethod
+    async def moveRoll(self, request: MoveRequest) -> None: ...
+
 
 class RollEditService(RollEditServiceInf):
     def __init__(self, deps: RollEditServiceDependencies) -> None:

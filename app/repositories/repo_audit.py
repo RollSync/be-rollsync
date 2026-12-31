@@ -26,6 +26,7 @@ from app.models.model_inwards import Inward, Roll
 from app.models.model_loads import DispatchLoad
 from app.models.model_masters import Customer, Supplier
 from app.models.model_offers import Offer, SpecPrice
+from app.models.model_stock import StockLevel
 from app.models.model_users import LoginSession, User
 from app.repositories.base_repository import BaseRepository, containsPattern
 from app.schemas.schema_audit import AuditFilters
@@ -70,6 +71,18 @@ def priceNames(ids: Collection[int]) -> Select[int, str]:
     return select(SpecPrice.id, label).where(SpecPrice.id.in_(ids))
 
 
+# A low-stock level is named by its spec ("BOPP Gloss · 20 mic").
+def levelNames(ids: Collection[int]) -> Select[int, str]:
+    spec = func.concat_ws(
+        SPEC_SEPARATOR,
+        StockLevel.film,
+        StockLevel.treatment,
+        measured(StockLevel.micron, SPEC_MICRON_UNIT),
+        measured(StockLevel.widthMm, SPEC_WIDTH_UNIT),
+    )
+    return select(StockLevel.id, spec).where(StockLevel.id.in_(ids))
+
+
 # "1,000 mm" (grouped, trailing zeros dropped, as groupedDecimal writes it);
 # NULL when the field is "any" (|| keeps NULL, which concat_ws then leaves out).
 def measured(column: InstrumentedAttribute[Decimal | None], unit: str) -> ColumnElement[str]:
@@ -100,6 +113,7 @@ LABEL_SOURCES: dict[str, LabelSource] = {
     AuditEntity.LOAD: namedBy(DispatchLoad.id, DispatchLoad.loadNo),
     AuditEntity.COUNT: namedBy(StockCount.id, StockCount.countNo),
     AuditEntity.PRICE: priceNames,
+    AuditEntity.STOCK_LEVEL: levelNames,
     AuditEntity.SESSION: sessionNames,
 }
 

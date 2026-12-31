@@ -1,0 +1,7 @@
+The packing list from {{ supplier }} for inward {{ inwardNo }} doesn't match what was received: {{ differences }} to decide.
+
+Accept each difference, claim it from the supplier, or reject the roll:
+{{ appUrl }}/inwards/{{ inwardId }}/packing-list
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

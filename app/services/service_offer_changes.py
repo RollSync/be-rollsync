@@ -62,7 +62,7 @@ from app.schemas.schema_offers import (
 )
 from app.services.service_audit import AuditEntry, AuditServiceInf, changedFields
 from app.services.service_customer_check import activeCustomer
-from app.services.service_letterhead import Letterhead, LetterheadServiceInf
+from app.services.service_letterhead import LetterheadServiceInf
 from app.services.service_notify import NotifyServiceInf
 from app.services.service_offer_audit import draftFields, offerStateOf
 from app.services.service_offer_documents import OfferDocument
@@ -225,7 +225,7 @@ class OfferChangeService(OfferChangeServiceInf):
         async with transaction(self.session):
             offer = await self.draftOffer(change.offerId, change.body.version)
             self.ensureValidity(offer.validUntil)
-            letterhead = await self.readyLetterhead()
+            letterhead = await self.letterhead.readyLetterhead(OFFER_LETTERHEAD_MISSING)
             customer = await activeCustomer(self.customers, offer.customerId, OFFER_CUSTOMER)
             current = await self.offers.items(offer.id)
             lines = [OfferLineIn(rollId=item.rollId, ratePerKg=item.ratePerKg) for item in current]
@@ -342,15 +342,6 @@ class OfferChangeService(OfferChangeServiceInf):
     def ensureValidity(self, validUntil: date) -> None:
         if validUntil < todayIn(self.zone):
             raise ValidationError.ofField("validUntil", OFFER_VALID_IN_PAST)
-
-    # Raises ValidationError naming the letterhead fields still empty.
-    async def readyLetterhead(self) -> Letterhead:
-        state = await self.letterhead.state()
-        if not state.ready:
-            raise ValidationError(
-                OFFER_LETTERHEAD_MISSING.format(fields=" and ".join(state.missing))
-            )
-        return await self.letterhead.letterhead()
 
     # The offer, locked, at the version sent. Raises ResourceNotFound and ConflictError.
     async def lockedOffer(self, offerId: int, version: int) -> Offer:

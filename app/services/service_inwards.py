@@ -246,8 +246,9 @@ class InwardService(InwardServiceInf):
             actions = await self.actionsOf(view, context)
         return InwardDetailOut(**inwardOut(view).model_dump(), actions=actions)
 
-    # A confirmed inward can be edited by RECEIVE_STOCK, and cancelled by
-    # CANCEL_INWARD while none of its rolls has moved.
+    # A confirmed inward can be edited by RECEIVE_STOCK, cancelled by
+    # CANCEL_INWARD while none of its rolls has moved, and checked against
+    # its supplier's packing list by RECONCILE.
     async def actionsOf(self, view: InwardView, context: AuthContext) -> InwardActionsOut:
         confirmed = view.inward.status == INWARD_STATUS_CONFIRMED
         mayCancel = confirmed and context.can(Permission.CANCEL_INWARD)
@@ -256,6 +257,9 @@ class InwardService(InwardServiceInf):
             edit=confirmed and context.can(Permission.RECEIVE_STOCK),
             cancel=touched == 0,
             touchedRolls=touched,
+            reconcile=confirmed
+            and view.inward.supplierId is not None
+            and context.can(Permission.RECONCILE),
         )
 
     async def listRolls(self, request: InwardRollsRequest) -> Page[InwardRollOut]:
@@ -323,4 +327,5 @@ def inwardOut(view: InwardView) -> InwardOut:
         if inward.cancelledBy is not None
         else None,
         cancelReason=inward.cancelReason,
+        reconStatus=inward.reconStatus,
     )

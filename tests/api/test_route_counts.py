@@ -212,6 +212,9 @@ async def testOneCountIsOpenAtATimeAndBlindCountsHideTheExpected(
     assert (await count(adminClient, made["id"]))["expected"] == 2
     expected = await staffClient.get(f"{COUNTS}/expected", params={"location": "B"})
     assert expected.json()["data"]["rolls"] == 1
+    unread = await staffClient.get(f"{COUNTS}/expected", params={"micron": "abc"})
+    assert unread.status_code == 400
+    assert [error["reason"] for error in unread.json()["data"]["errors"]] == ["Enter a number"]
     again = await start(staffClient)
     assert again.status_code == 400
     assert made["countNo"] in again.json()["message"]

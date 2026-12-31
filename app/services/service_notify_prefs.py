@@ -41,7 +41,7 @@ from app.schemas.schema_notify import (
     NotifyPrefsOut,
     TestEmailOut,
 )
-from app.services.service_notify import Notice, NotifyServiceInf, Recipient
+from app.services.service_notify import Notice, NotifyServiceInf, Recipient, channelDefaults
 from app.services.service_settings import SettingsServiceInf
 
 
@@ -59,6 +59,7 @@ class NotifyPrefsServiceDependencies:
 class ChoiceFacts:
     kinds: Mapping[str, NotificationKind]
     saved: Mapping[tuple[str, str], bool]
+    isAdmin: bool
 
 
 class NotifyPrefsServiceInf(ABC):
@@ -146,13 +147,14 @@ class NotifyPrefsService(NotifyPrefsServiceInf):
             (choice.kind, choice.channel): choice.enabled
             for choice in await self.prefs.allChoices(context.userId)
         }
-        return ChoiceFacts(kinds=kinds, saved=saved)
+        return ChoiceFacts(kinds=kinds, saved=saved, isAdmin=context.role == Role.ADMIN)
 
     def kindOut(self, kind: NotificationKind, facts: ChoiceFacts) -> NotifyKindOut:
+        defaults = channelDefaults(kind.kind, facts.isAdmin)
         choices = []
         for channel in self.channels:
             locked = isLocked(kind, channel)
-            enabled = locked or facts.saved.get((kind.kind, channel), CHANNEL_DEFAULTS[channel])
+            enabled = locked or facts.saved.get((kind.kind, channel), defaults[channel])
             choices.append(ChannelChoiceOut(channel=channel, enabled=enabled, locked=locked))
         return NotifyKindOut(
             kind=kind.kind, description=kind.description, urgent=kind.isUrgent, choices=choices

@@ -1,0 +1,7 @@
+{{ by }} dispatched {{ rolls }} held for other customers to {{ customer }} on {{ dispatchNo }}.
+Reason given: {{ reason }}
+
+{{ appUrl }}/dispatches/{{ dispatchId }}
+
+-- 
+This is an automatic message from RollSync. Please don't reply to it.

@@ -22,6 +22,7 @@ class AuditEntity(StrEnum):
     OFFER = "offer"
     LOAD = "load"
     COUNT = "count"
+    STOCK_LEVEL = "stock_level"
 
 
 ACTION_LOGIN = "auth.login"

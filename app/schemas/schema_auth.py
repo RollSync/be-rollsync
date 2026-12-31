@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import model_validator
 
+from app.constants.const_auth import MfaMode
 from app.schemas.schema_common import ApiModel, Email, SecretInput, SixDigitCode
 
 
@@ -20,6 +21,9 @@ class MeOut(ApiModel):
     permissions: list[str]
     stage: str
     mfaEnabled: bool
+    # Who needs 2FA (off, optional, admins, everyone): the Account screen
+    # hides 2FA while it is off.
+    mfaMode: MfaMode
 
 
 class ChangePasswordIn(ApiModel):

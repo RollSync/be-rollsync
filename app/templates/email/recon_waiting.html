@@ -1,0 +1,5 @@
+{% extends "email/_layout.html" %}
+{% block body %}
+<p style="margin:0 0 12px;">The packing list from <strong>{{ supplier }}</strong> for inward <strong>{{ inwardNo }}</strong> doesn't match what was received: {{ differences }} to decide.</p>
+<p style="margin:0;">Accept each difference, claim it from the supplier, or reject the roll: <a href="{{ appUrl }}/inwards/{{ inwardId }}/packing-list" style="color:#1d5fd1;">open the packing-list check</a>.</p>
+{% endblock %}

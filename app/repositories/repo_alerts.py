@@ -31,7 +31,10 @@ class AlertClose:
 
 class AlertRepositoryInf(ABC):
     @abstractmethod
-    async def open(self, alert: AlertOpen) -> bool: ...
+    async def open(self, alert: AlertOpen) -> int | None: ...
+
+    @abstractmethod
+    async def refresh(self, alert: AlertOpen) -> None: ...
 
     @abstractmethod
     async def close(self, closing: AlertClose) -> None: ...
@@ -40,8 +43,9 @@ class AlertRepositoryInf(ABC):
 class AlertRepository(BaseRepository[Alert], AlertRepositoryInf):
     model = Alert
 
-    # Opens the alert; False when one is already open for the kind and subject.
-    async def open(self, alert: AlertOpen) -> bool:
+    # Opens the alert and returns its id; None when one is already open for
+    # the kind and subject.
+    async def open(self, alert: AlertOpen) -> int | None:
         statement = (
             insert(cast(Table, Alert.__table__))
             .values(
@@ -55,7 +59,21 @@ class AlertRepository(BaseRepository[Alert], AlertRepositoryInf):
             )
             .returning(Alert.__table__.c.id)
         )
-        return (await self.session.execute(statement)).first() is not None
+        alertId = await self.session.scalar(statement)
+        return int(alertId) if alertId is not None else None
+
+    # The open alert's latest title and value (what it found this time).
+    async def refresh(self, alert: AlertOpen) -> None:
+        statement = (
+            update(Alert)
+            .where(
+                Alert.kind == alert.kind,
+                Alert.subjectKey == alert.subjectKey,
+                Alert.state == ALERT_OPEN,
+            )
+            .values(title=alert.title, lastValue=alert.lastValue)
+        )
+        await self.session.execute(statement)
 
     async def close(self, closing: AlertClose) -> None:
         statement = (
