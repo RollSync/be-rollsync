@@ -105,3 +105,29 @@ def testPerSpecSumsRollsAndKg() -> None:
     )
     [short] = matched([perSpec], [ROLL])
     assert (short.result, short.expectedRolls, short.receivedRolls) == (ReconResult.MISSING, 2, 1)
+
+
+def testWithoutACoreWeightNetAndGrossArentComparedSoNoFalseDifferenceShows() -> None:
+    # The list is net; the roll was weighed on the scale (gross) and has no core weight.
+    weighed = replace(ROLL, coreKg=None, scaleKg=Decimal(504))
+    [finding] = matched([LINE], [weighed])
+    assert (finding.result, finding.weightCompared) == (ReconResult.MATCHED, False)
+    # The mill's gross weight, no core: not compared either.
+    grossMill = replace(ROLL, coreKg=None, millBasis=WeightBasis.GROSS, millKg=Decimal(504))
+    [mill] = matched([LINE], [grossMill])
+    assert (mill.result, mill.weightCompared) == (ReconResult.MATCHED, False)
+
+
+def testTheSameBasisNeedsNoCoreWeight() -> None:
+    noCore = replace(ROLL, coreKg=None, millKg=Decimal(480))
+    [finding] = matched([LINE], [noCore])
+    assert (finding.result, finding.weightCompared) == (ReconResult.WEIGHT_MISMATCH, True)
+
+
+def testASpecIsComparedOnlyWhenEveryRollsWeightCanBe() -> None:
+    perSpec = replace(LINE, supplierRollNo=None, rolls=2, weightKg=Decimal(1000))
+    weighed = replace(ROLL, id=8, supplierNo="S2", coreKg=None, scaleKg=Decimal(520))
+    [spec] = matched([perSpec], [ROLL, weighed])
+    assert (spec.result, spec.weightCompared) == (ReconResult.MATCHED, False)
+    [short] = matched([perSpec], [weighed])
+    assert short.result == ReconResult.MISSING

@@ -1,5 +1,5 @@
 # Alerts that wait on an admin: a dispatch finalized with swaps to decide
-# (urgent, so always by email), a stock count closed for approval, and a
+# (urgent, so always by email), a stock check closed for approval, and a
 # packing list with differences to decide. Every active admin gets them.
 
 from abc import ABC, abstractmethod

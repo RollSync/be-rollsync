@@ -12,6 +12,7 @@ from app.constants.const_inward import INWARD_FIELD_RULES, ROLL_NO_FIELD, Inward
 from app.constants.const_roll_edits import (
     CLOSED_STATUSES,
     FIELD_LOCKED_ON_HOLD,
+    LABEL_PRINTED_NUMBER_LOCKED,
     MILL_ROLL_NO_FIELD,
     MILL_ROLL_NO_LABEL,
     NO_MILL_NUMBER,
@@ -30,7 +31,7 @@ from app.models.model_inwards import Roll, RollMovement
 
 # A status move of one roll: its type, who made it (None = the system), why,
 # the hold it is about (hold, release, expire, or the hold a dispatched roll
-# left), the dispatch (dispatch, return) and the stock count whose approval
+# left), the dispatch (dispatch, return) and the stock check whose approval
 # made it.
 @dataclass(frozen=True)
 class RollMove:
@@ -87,7 +88,8 @@ class RollEditPolicy:
     # rolls in stock need EDIT_ROLLS, dispatched or written-off ones
     # EDIT_CLOSED_ROLLS and a reason. A roll's own number is edited as its roll
     # no. (mill-numbered) or its mill no. (RollSync-numbered); a roll on hold
-    # keeps its spec and number.
+    # keeps its spec and number, and once its label is printed only an admin
+    # may change the number on it (the barcode would stop finding the roll).
     def editRules(self, roll: Roll, context: AuthContext) -> EditRules | None:
         closed = roll.status in CLOSED_STATUSES
         if not context.can(Permission.EDIT_CLOSED_ROLLS if closed else Permission.EDIT_ROLLS):
@@ -97,12 +99,18 @@ class RollEditPolicy:
         if specLocked:
             for field in SPEC_LOCKED_FIELDS:
                 locked.setdefault(field, FIELD_LOCKED_ON_HOLD)
+        labelLocked = labelCarriesNumber(roll) and not context.can(
+            Permission.RENUMBER_LABELLED_ROLLS
+        )
+        if labelLocked:
+            locked.setdefault(ROLL_NO_FIELD, LABEL_PRINTED_NUMBER_LOCKED)
         fields = tuple(field for field in ROLL_EDIT_FIELDS if field not in locked)
+        note = SPEC_LOCKED_NOTE if specLocked else None
         return EditRules(
             fields=fields,
             reasonRequired=closed,
             locked=MappingProxyType(locked),
-            note=SPEC_LOCKED_NOTE if specLocked else None,
+            note=note or (LABEL_PRINTED_NUMBER_LOCKED if labelLocked else None),
         )
 
     # The moves the caller may make on this roll now.
@@ -118,6 +126,12 @@ class RollEditPolicy:
         if roll.rollNoSource == RollNumberMode.OWN:
             return ROLL_NO_FIELD, OWN_NUMBER_FIXED
         return MILL_ROLL_NO_FIELD, NO_MILL_NUMBER
+
+
+# The printed label shows the roll's current number (so changing the number
+# would leave a barcode that finds nothing).
+def labelCarriesNumber(roll: Roll) -> bool:
+    return roll.labelRollNo is not None and roll.labelRollNo == roll.rollNo
 
 
 # Who may make each move by hand (restoring undoes a write-off and marking a

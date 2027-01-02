@@ -1,4 +1,4 @@
-# Scanning in a stock count: every scan is stored (two counters may cover one
+# Scanning in a stock check: every scan is stored (two counters may cover one
 # bay), and its answer says whether the roll was counted, already counted, or
 # isn't in RollSync. Counters see only their own scans.
 

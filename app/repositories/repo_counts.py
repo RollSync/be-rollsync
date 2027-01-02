@@ -1,4 +1,4 @@
-# Stock counts: one count with the people named on it, the list of counts,
+# Stock checks: one count with the people named on it, the list of counts,
 # the open count, the bays rolls in stock sit in, and the rolls in stock a
 # scope covers (or a recount's own rolls).
 

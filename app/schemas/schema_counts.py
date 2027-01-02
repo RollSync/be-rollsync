@@ -1,4 +1,4 @@
-# Stock counts: the scope a count covers, the list of counts, one count with
+# Stock checks: the scope a count covers, the list of counts, one count with
 # its counters and what the caller may do, a scan and the counter's own tally,
 # the variance with its fixes, and the requests that close, approve, recount
 # or cancel a count.

@@ -1,4 +1,4 @@
-# The variance of a closed stock count: its rows with each roll as it is now
+# The variance of a closed stock check: its rows with each roll as it is now
 # (its hold, the dispatch it went out on), who counted it and who decided its
 # fix; the totals per result; and the rows an approval or a recount works on.
 

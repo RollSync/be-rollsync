@@ -54,6 +54,10 @@ SPEC_LOCKED_NOTE = (
 )
 OWN_NUMBER_FIXED = "RollSync numbers can't be changed. Change the mill no. instead"
 NO_MILL_NUMBER = "This roll uses the mill's number. Change the roll no. instead"
+LABEL_PRINTED_NUMBER_LOCKED = (
+    "Its label is printed, so only an admin can change the roll no. "
+    "The label must then be printed again"
+)
 CLOSED_ROLL_ADMIN_ONLY = "Only an admin can change a dispatched or written-off roll"
 REASON_REQUIRED = "Say why"
 WRITE_OFF_REASON_UNKNOWN = "Choose a reason from the list"

@@ -1,4 +1,4 @@
-# Stock counts: statuses, what each scan and each result means, the fixes an
+# Stock checks: statuses, what each scan and each result means, the fixes an
 # admin may approve for each result, limits, and the messages of the API.
 
 from enum import StrEnum
@@ -97,7 +97,7 @@ COUNT_RECENT_SCANS_MAX = 200
 COUNT_DECISIONS_MAX = 5000
 COUNT_RECOUNT_MAX = 500
 
-COUNT_NOT_FOUND = "Stock count not found"
+COUNT_NOT_FOUND = "Stock check not found"
 COUNT_ALREADY_OPEN = "{countNo} is still open: close or cancel it first"
 COUNT_NOT_OPEN = "This count is {status}, so it can't be scanned or closed"
 COUNT_NOT_CLOSED = "Only a closed count can be approved or recounted"
@@ -121,8 +121,8 @@ COUNT_STARTED_SUMMARY = "Started {countNo}: {scope}"
 COUNT_CLOSED_SUMMARY = "Closed {countNo}: {scanned} scanned, {differences} differences"
 COUNT_APPROVED_SUMMARY = "Approved {countNo}: {changed} rolls changed"
 COUNT_CANCELLED_SUMMARY = "Cancelled {countNo}: {reason}"
-COUNT_MOVE_REASON = "Stock count {countNo}"
-COUNT_LOCATED_SUMMARY = "Moved {rollNo} to {location} after stock count {countNo}"
+COUNT_MOVE_REASON = "Stock check {countNo}"
+COUNT_LOCATED_SUMMARY = "Moved {rollNo} to {location} after stock check {countNo}"
 # Roll numbers named in COUNT_ROLL_MOVED before "and N more".
 COUNT_MOVED_NAMED = 10
 COUNT_MOVED_MORE = "{rolls} and {more} more"

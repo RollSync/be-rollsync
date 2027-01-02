@@ -85,7 +85,7 @@ ACTION_COUNT_CANCEL = "count.cancel"
 ACTION_ROLL_FOUND = "roll.found"
 ACTION_ROLL_LOCATE = "roll.locate"
 # The changes to a roll's own fields its history shows (an edit, and a bay an
-# approved stock count changed); its moves come from roll_movements.
+# approved stock check changed); its moves come from roll_movements.
 ROLL_FIELD_CHANGE_ACTIONS = (ACTION_ROLL_EDIT, ACTION_ROLL_LOCATE)
 ACTION_PRICE_CREATE = "price.create"
 ACTION_PRICE_UPDATE = "price.update"

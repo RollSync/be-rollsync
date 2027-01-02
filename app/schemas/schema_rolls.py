@@ -239,6 +239,14 @@ class RollDispatchOut(ApiModel):
     customer: NamedRefOut
 
 
+# The roll's last printed label: the number on it, when, and whether it still
+# matches the roll (it doesn't after a renumber: print it again).
+class RollLabelOut(ApiModel):
+    rollNo: str
+    printedAt: datetime
+    outdated: bool
+
+
 class RollDetailOut(ApiModel):
     id: int
     rollNo: str
@@ -267,6 +275,8 @@ class RollDetailOut(ApiModel):
     inward: RollInwardOut
     hold: RollHoldOut | None
     dispatch: RollDispatchOut | None
+    # None until a label is printed
+    label: RollLabelOut | None
     # newest first
     history: list[RollEventOut]
     actions: RollActionsOut

@@ -1,4 +1,4 @@
-# Stock counts, write side: start a count (one open at a time), close it (the
+# Stock checks, write side: start a count (one open at a time), close it (the
 # variance is worked out and frozen, and the admins are told), recount chosen
 # rolls in a new count, and cancel. Nothing here changes stock: only approval
 # does.

@@ -30,8 +30,8 @@ DIGEST_RECONS_OPEN = (
     "{count} inwards have packing-list differences to decide.",
 )
 DIGEST_NO_RECONS = "No open packing-list differences."
-DIGEST_COUNTS_OPEN = ("{count} stock count is open.", "{count} stock counts are open.")
-DIGEST_NO_COUNTS = "No stock counts open."
+DIGEST_COUNTS_OPEN = ("{count} stock check is open.", "{count} stock checks are open.")
+DIGEST_NO_COUNTS = "No stock checks open."
 DIGEST_KG_FREE = "{kg} kg free"
 DIGEST_ROLLS_FREE = "{rolls} free"
 DIGEST_LEVEL_KG = "level {kg} kg"

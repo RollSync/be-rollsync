@@ -24,7 +24,7 @@ class Permission(StrEnum):
     PACK = "pack"
     DISPATCH = "dispatch"
     SCAN_LOADS = "scan_loads"  # start, scan, finish and finalize a loading list
-    SCAN_COUNTS = "scan_counts"  # start, scan and close a stock count
+    SCAN_COUNTS = "scan_counts"  # start, scan and close a stock check
     RECONCILE = "reconcile"  # upload a packing list and run the check
     VIEW_PRICES = "view_prices"  # viewers never see prices
     MANAGE_OFFERS = "manage_offers"  # build and issue offers
@@ -33,10 +33,11 @@ class Permission(StrEnum):
     EXTEND_HOLDS = "extend_holds"  # past the default, or no expiry
     OVERRIDE_HOLDS = "override_holds"  # dispatch a roll held for another customer
     EDIT_CLOSED_ROLLS = "edit_closed_rolls"  # dispatched or written off, with a reason
+    RENUMBER_LABELLED_ROLLS = "renumber_labelled_rolls"  # once the label is printed
     CANCEL_DISPATCH = "cancel_dispatch"  # cancel, or take a return
     WRITE_OFF = "write_off"
     CANCEL_INWARD = "cancel_inward"
-    MANAGE_COUNTS = "manage_counts"  # approve, recount or cancel a stock count
+    MANAGE_COUNTS = "manage_counts"  # approve, recount or cancel a stock check
     DECIDE_RECONCILIATION = "decide_reconciliation"
     RESOLVE_SWAPS = "resolve_swaps"  # decide what happened to a swapped held roll
     MANAGE_PRICES = "manage_prices"
@@ -95,6 +96,7 @@ PERMISSION_AREAS = MappingProxyType(
         Permission.EXTEND_HOLDS: "holds",
         Permission.OVERRIDE_HOLDS: "holds",
         Permission.EDIT_CLOSED_ROLLS: "stock",
+        Permission.RENUMBER_LABELLED_ROLLS: "stock",
         Permission.CANCEL_DISPATCH: "dispatch",
         Permission.WRITE_OFF: "stock",
         Permission.CANCEL_INWARD: "inward",

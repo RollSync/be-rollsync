@@ -90,6 +90,7 @@ class InwardReconLine(IdMixin, CreatedAtMixin, Base):
     )
     tolerancePct: Mapped[Decimal | None] = mapped_column("tolerance_pct", Numeric(4, 2))
     specDiff: Mapped[dict[str, Any] | None] = mapped_column("spec_diff")
+    weightCompared: Mapped[bool] = mapped_column("weight_compared", default=True)
     decision: Mapped[str | None]
     decidedBy: Mapped[int | None] = mapped_column("decided_by", ForeignKey("users.id"))
     decidedAt: Mapped[datetime | None] = mapped_column("decided_at")

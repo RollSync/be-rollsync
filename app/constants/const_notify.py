@@ -62,10 +62,10 @@ SUBJECT_TEST = "Test email from RollSync"
 SUBJECT_HOLD_EXPIRING = "Hold {holdNo} for {customer} ends soon"
 SUBJECT_HOLD_EXPIRED = "Hold {holdNo} for {customer} expired"
 SUBJECT_OFFER = "Offer {offerNo} from {company}"
-# Subjects of the admin alerts: a dispatch with swaps to decide, a stock count
+# Subjects of the admin alerts: a dispatch with swaps to decide, a stock check
 # to approve.
 SUBJECT_DISPATCH_REVIEW = "Dispatch {dispatchNo} for {customer} needs review"
-SUBJECT_COUNT_WAITING = "Stock count {countNo} is waiting for approval"
+SUBJECT_COUNT_WAITING = "Stock check {countNo} is waiting for approval"
 # One offer email per offer, address and send.
 OFFER_EVENT_KEY_FORMAT = "offer:{offerId}:{to}:{sentAt}"
 

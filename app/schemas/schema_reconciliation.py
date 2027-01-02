@@ -55,6 +55,8 @@ class PackingListOut(ApiModel):
 # spec line: the spec and the roll counts. Weights are on the list's basis;
 # differenceKg and differencePct are received minus listed. specDiff names
 # each spec field that differs: {"micron": ["20", "25"]} (list, received).
+# weightCompared is False when the weights couldn't be compared (net against
+# gross with no core weight): such a line isn't flagged for weight.
 class ReconLineOut(ApiModel):
     id: int
     level: ReconLevel
@@ -71,6 +73,7 @@ class ReconLineOut(ApiModel):
     differencePct: Decimal | None
     tolerancePct: Decimal | None
     specDiff: dict[str, list[str | None]] | None
+    weightCompared: bool
     decision: ReconDecision | None
     decisions: list[ReconDecision]
     decidedBy: PersonOut | None

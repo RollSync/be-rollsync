@@ -75,6 +75,9 @@ class Roll(IdMixin, TimestampMixin, Base):
     remarks: Mapped[str | None]
     status: Mapped[str] = mapped_column(server_default="available")
     version: Mapped[int] = mapped_column(Integer, server_default="1")
+    # the number on the last printed label, and when (None until printed)
+    labelRollNo: Mapped[str | None] = mapped_column("label_roll_no")
+    labelPrintedAt: Mapped[datetime | None] = mapped_column("label_printed_at")
 
 
 # One status change of a roll. Append-only. hold_id, dispatch_id and count_id

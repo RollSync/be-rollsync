@@ -27,7 +27,7 @@ class HoldItemRelease(StrEnum):
     DISPATCHED = "dispatched"
     # an admin confirmed a swap: another roll went in its place
     SWAPPED = "swapped"
-    # marked missing (a swap decision or a stock count)
+    # marked missing (a swap decision or a stock check)
     MISSING = "missing"
 
 

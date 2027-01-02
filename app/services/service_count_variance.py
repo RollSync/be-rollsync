@@ -1,4 +1,4 @@
-# What a stock count found, worked out when it closes, one row per roll (or
+# What a stock check found, worked out when it closes, one row per roll (or
 # unknown code), from the first scan of each and the rolls in stock the count
 # expected:
 #   expected and scanned      -> matched, or wrong_location (counted in another bay)

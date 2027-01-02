@@ -1,5 +1,5 @@
 {% extends "email/_layout.html" %}
 {% block body %}
-<p style="margin:0 0 12px;">Stock count <strong>{{ countNo }}</strong> ({{ scope }}) is closed and waiting for approval: {{ matched }} matched, {% if problems == 1 %}1 roll needs{% else %}{{ problems }} rolls need{% endif %} a decision.</p>
+<p style="margin:0 0 12px;">Stock check <strong>{{ countNo }}</strong> ({{ scope }}) is closed and waiting for approval: {{ matched }} matched, {% if problems == 1 %}1 roll needs{% else %}{{ problems }} rolls need{% endif %} a decision.</p>
 <p style="margin:0;">Stock doesn't change until an admin <a href="{{ appUrl }}/stock-count/{{ countId }}" style="color:#1d5fd1;">approves the count</a>.</p>
 {% endblock %}

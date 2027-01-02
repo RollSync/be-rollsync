@@ -1,4 +1,4 @@
-# What closing a stock count finds, from the first scan of each roll and the
+# What closing a stock check finds, from the first scan of each roll and the
 # rolls the count expected: each rule of service_count_variance on its own.
 
 from dataclasses import replace

@@ -105,6 +105,7 @@ def lineOut(row: ReconRow) -> ReconLineOut:
         differencePct=line.weightDiffPct,
         tolerancePct=line.tolerancePct,
         specDiff=line.specDiff,
+        weightCompared=line.weightCompared,
         decision=ReconDecision(line.decision) if line.decision else None,
         decisions=list(decisionsOf(line)),
         decidedBy=(

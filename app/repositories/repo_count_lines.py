@@ -1,4 +1,4 @@
-# Scans of a stock count: a scan by the phone's id (a retry), whether a roll
+# Scans of a stock check: a scan by the phone's id (a retry), whether a roll
 # was counted already, a counter's own scans and tallies, and what closing
 # needs: the first scan of each roll (with where it went since) and of each
 # unknown code.

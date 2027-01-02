@@ -57,6 +57,7 @@ from app.schemas.schema_rolls import (
     RollFilters,
     RollHoldOut,
     RollInwardOut,
+    RollLabelOut,
     RollListItemOut,
     RollMatchesOut,
     RollOrder,
@@ -383,6 +384,15 @@ def detailOf(parts: RollDetailParts) -> RollDetailOut:
         inward=inwardOf(row),
         hold=rollHoldOf(row.hold),
         dispatch=parts.dispatch,
+        label=(
+            RollLabelOut(
+                rollNo=roll.labelRollNo,
+                printedAt=roll.labelPrintedAt,
+                outdated=roll.labelRollNo != roll.rollNo,
+            )
+            if roll.labelRollNo is not None and roll.labelPrintedAt is not None
+            else None
+        ),
         history=parts.history,
         actions=parts.actions,
     )

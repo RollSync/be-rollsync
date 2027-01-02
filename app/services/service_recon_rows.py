@@ -108,6 +108,7 @@ def reconLineOf(finding: ReconFinding, target: LineTarget) -> InwardReconLine:
         "receivedWeightSource": finding.weightSource,
         "tolerancePct": finding.tolerancePct,
         "specDiff": finding.specDiff,
+        "weightCompared": finding.weightCompared,
     }
     return InwardReconLine(**values)
 

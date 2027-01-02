@@ -156,7 +156,7 @@ class InwardRollRepository(BaseRepository[Roll], InwardRollRepositoryInf):
 
     # Rolls of the inward that moved since they arrived (no longer available,
     # or with any movement besides their arrival), or that an offer, a loading
-    # list or a stock count's results name (their rows keep the roll).
+    # list or a stock check's results name (their rows keep the roll).
     async def touchedRollCount(self, inwardId: int) -> int:
         moved = (
             select(RollMovement.id)

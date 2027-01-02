@@ -1,7 +1,8 @@
 # Roll labels: the sizes in Settings and the PDF of the chosen rolls' labels,
 # one label per page in the order asked, each with the roll number as a
 # Code 128 barcode (left out for a number it can't draw) and a QR code. The
-# layout scales with the label's height.
+# layout scales with the label's height. Each roll then remembers the number
+# on its label, so a renumbered roll shows that its label is out of date.
 
 import asyncio
 from abc import ABC, abstractmethod
@@ -43,6 +44,7 @@ from app.pkg.pdf.html_pdf import renderPdf
 from app.pkg.templates.renderer import TemplateRenderer
 from app.pkg.utils.text import pluralOf
 from app.pkg.utils.time import nowUtc
+from app.repositories.repo_roll_labels import RollLabelRepositoryInf
 from app.repositories.repo_rolls import RollRepositoryInf, RollRow
 from app.schemas.schema_labels import LabelPrintIn, LabelRulesOut, LabelSizeOut
 from app.services.service_settings import SettingsServiceInf
@@ -52,6 +54,7 @@ from app.services.service_settings import SettingsServiceInf
 class LabelServiceDependencies:
     session: AsyncSession
     rolls: RollRepositoryInf
+    labels: RollLabelRepositoryInf
     settings: SettingsServiceInf
     renderer: TemplateRenderer
     zone: ZoneInfo
@@ -69,6 +72,7 @@ class LabelService(LabelServiceInf):
     def __init__(self, deps: LabelServiceDependencies) -> None:
         self.session = deps.session
         self.rolls = deps.rolls
+        self.labels = deps.labels
         self.settings = deps.settings
         self.renderer = deps.renderer
         self.zone = deps.zone
@@ -105,6 +109,8 @@ class LabelService(LabelServiceInf):
             LABEL_TEMPLATE, {"title": title, "labels": labels, **layoutOf(size)}
         )
         content = await asyncio.to_thread(renderPdf, html)
+        async with transaction(self.session):
+            await self.labels.markPrinted(list(rows), nowUtc())
         day = nowUtc().astimezone(self.zone).strftime(LABEL_FILE_DAY_FORMAT)
         return FileDownload(
             content=content, fileName=LABEL_FILE_NAME.format(day=day), mediaType=PDF_MEDIA_TYPE

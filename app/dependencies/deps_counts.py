@@ -1,4 +1,4 @@
-# Stock counts: the services behind /stock-counts.
+# Stock checks: the services behind /stock-counts.
 
 from sqlalchemy.ext.asyncio import AsyncSession
 

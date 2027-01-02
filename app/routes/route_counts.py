@@ -1,4 +1,4 @@
-# Stock counts. Staff with SCAN_COUNTS see counts and their results, and
+# Stock checks. Staff with SCAN_COUNTS see counts and their results, and
 # start, scan and close one; approving the fixes, recounting and cancelling
 # need MANAGE_COUNTS. Viewers see no counts. Fixed paths are declared before
 # /stock-counts/{countId}.

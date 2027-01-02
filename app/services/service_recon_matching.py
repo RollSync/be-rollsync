@@ -2,7 +2,9 @@
 # database. Per roll, a line and a roll match on the supplier's roll number
 # (spaces, dots, slashes and dashes ignored, as roll_match_key does); per
 # spec, rolls and kg are summed on each side. Weights are compared on the
-# list's basis (net or gross), within the film's tolerance.
+# list's basis (net or gross), within the film's tolerance. When a roll's
+# weight can't be put on the list's basis (no core weight to add or take off),
+# its weight isn't compared, so no false difference is shown.
 
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -66,7 +68,8 @@ class MatchInput:
 
 
 # One line of the comparison. lineNo: the list line it is about (None for an
-# extra roll or spec); rollId: the roll (None when missing, or per spec).
+# extra roll or spec); rollId: the roll (None when missing, or per spec);
+# weightCompared: False when the weights couldn't be compared.
 @dataclass(frozen=True)
 class ReconFinding:
     level: ReconLevel
@@ -84,6 +87,7 @@ class ReconFinding:
     weightSource: str | None
     tolerancePct: Decimal | None
     specDiff: dict[str, list[str | None]] | None
+    weightCompared: bool = True
 
 
 type SpecKey = tuple[str, str | None, Decimal, Decimal]
@@ -169,9 +173,10 @@ def compareRoll(source: MatchInput, line: ListLine, roll: ReceivedRoll) -> Recon
     tolerance = source.tolerances.get(roll.film, source.defaultTolerance)
     received = receivedKgOf(roll, source.basis)
     difference = specDiffOf(line, roll)
+    compared = weightKnown(roll, source.basis)
     if difference:
         result = ReconResult.SPEC_MISMATCH
-    elif beyond(received, line.weightKg, tolerance):
+    elif compared and beyond(received, line.weightKg, tolerance):
         result = ReconResult.WEIGHT_MISMATCH
     else:
         result = ReconResult.MATCHED
@@ -191,6 +196,7 @@ def compareRoll(source: MatchInput, line: ListLine, roll: ReceivedRoll) -> Recon
         weightSource=weightSourceOf([roll]),
         tolerancePct=tolerance,
         specDiff=difference or None,
+        weightCompared=compared,
     )
 
 
@@ -240,11 +246,12 @@ def compareSpec(source: MatchInput, key: SpecKey, sides: SpecSides) -> ReconFind
     expectedKg = sum((line.weightKg for line in sides.lines), Decimal(0))
     receivedKg = sum((receivedKgOf(roll, source.basis) for roll in sides.rolls), Decimal(0))
     receivedRolls = len(sides.rolls)
+    compared = all(weightKnown(roll, source.basis) for roll in sides.rolls)
     if receivedRolls < expectedRolls:
         result = ReconResult.MISSING
     elif receivedRolls > expectedRolls:
         result = ReconResult.EXTRA
-    elif beyond(receivedKg, expectedKg, tolerance):
+    elif compared and beyond(receivedKg, expectedKg, tolerance):
         result = ReconResult.WEIGHT_MISMATCH
     else:
         result = ReconResult.MATCHED
@@ -264,6 +271,7 @@ def compareSpec(source: MatchInput, key: SpecKey, sides: SpecSides) -> ReconFind
         weightSource=weightSourceOf(sides.rolls) if sides.rolls else None,
         tolerancePct=tolerance,
         specDiff=None,
+        weightCompared=compared,
     )
 
 
@@ -282,7 +290,7 @@ def sortKeyOf(key: SpecKey) -> tuple[str, str, Decimal, Decimal]:
 
 # The roll's weight on the list's basis: the scale's (gross) when it was
 # weighed, else the mill's; the core is added or taken off to change basis
-# (no core given counts as 0).
+# (no core given counts as 0, and weightKnown says the weight isn't compared).
 def receivedKgOf(roll: ReceivedRoll, basis: WeightBasis) -> Decimal:
     core = roll.coreKg or Decimal(0)
     if roll.scaleKg is not None:
@@ -293,6 +301,13 @@ def receivedKgOf(roll: ReceivedRoll, basis: WeightBasis) -> Decimal:
         net = roll.millKg
         return net if basis == WeightBasis.NET else net + core
     return gross if basis == WeightBasis.GROSS else gross - core
+
+
+# Whether the roll's weight can be put on the list's basis: changing between
+# net and gross needs the core weight.
+def weightKnown(roll: ReceivedRoll, basis: WeightBasis) -> bool:
+    rollBasis = WeightBasis.GROSS if roll.scaleKg is not None else roll.millBasis
+    return rollBasis == basis or roll.coreKg is not None
 
 
 def weightSourceOf(rolls: Sequence[ReceivedRoll]) -> str:

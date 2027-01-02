@@ -1,4 +1,4 @@
-# How stock counts read on the screens, the phone and the workbook: a count's
+# How stock checks read on the screens, the phone and the workbook: a count's
 # scope and its words, what the caller may do, a list row, a variance row
 # with the fixes it may take, and a scan as the counter sees it.
 

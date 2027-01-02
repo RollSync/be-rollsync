@@ -11,7 +11,7 @@ from httpx import AsyncClient
 
 from app.constants.const_settings import SETTING_LABEL_SIZES
 from tests.api.test_route_inwards import setSetting
-from tests.api.test_route_rolls import ROWS, fieldErrors, receive, rollIds
+from tests.api.test_route_rolls import ROWS, edit, fieldErrors, receive, roll, rollIds
 from tests.support.accounts import DbProbe
 
 LABELS = "/api/v1/labels"
@@ -107,3 +107,35 @@ async def testSettingsRefuseABadLabelSize(adminClient: AsyncClient) -> None:
         "label_sizes": '"big" isn\'t right. Each size must look like 100x50 '
         "(width x height in mm, 20 to 200)"
     }
+
+
+async def testAPrintedLabelLocksTheRollNoForStaffAndARenumberMarksItOutOfDate(
+    staffClient: AsyncClient, adminClient: AsyncClient, stock: dict[str, int]
+) -> None:
+    rollId = stock["S 1"]
+    before = await roll(staffClient, rollId)
+    assert before["label"] is None
+    assert "rollNo" in [field["key"] for field in before["actions"]["edit"]["fields"]]
+
+    await printPdf(staffClient, rollIds=[rollId])
+    printed = await roll(staffClient, rollId)
+    assert (printed["label"]["rollNo"], printed["label"]["outdated"]) == ("S 1", False)
+    # Printing isn't an edit: the version stays.
+    assert printed["version"] == before["version"]
+    staffEdit = printed["actions"]["edit"]
+    assert "rollNo" not in [field["key"] for field in staffEdit["fields"]]
+    assert "only an admin" in staffEdit["note"]
+    refused = await edit(staffClient, rollId, rollNo="S 1A")
+    assert refused.status_code == 400, refused.text
+    assert "only an admin" in fieldErrors(refused)["rollNo"]
+    # Other fields stay editable.
+    assert (await edit(staffClient, rollId, locationCode="B-09")).status_code == 200
+
+    assert (await edit(adminClient, rollId, rollNo="S 1A")).status_code == 200
+    renumbered = await roll(staffClient, rollId)
+    assert (renumbered["label"]["rollNo"], renumbered["label"]["outdated"]) == ("S 1", True)
+    # The label is out of date, so the number no longer locks until it is printed again.
+    assert "rollNo" in [field["key"] for field in renumbered["actions"]["edit"]["fields"]]
+    await printPdf(staffClient, rollIds=[rollId])
+    reprinted = await roll(staffClient, rollId)
+    assert (reprinted["label"]["rollNo"], reprinted["label"]["outdated"]) == ("S 1A", False)

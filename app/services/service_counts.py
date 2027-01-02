@@ -1,4 +1,4 @@
-# Stock counts, read side: the bays a scope can name, how many rolls a scope
+# Stock checks, read side: the bays a scope can name, how many rolls a scope
 # covers, the open count, the list of counts, one count with its counters, and
 # the variance with the fixes each row may take (also as a workbook). In a
 # blind count a counter sees only their own tally; people who manage counts

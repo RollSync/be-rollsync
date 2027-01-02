@@ -147,7 +147,7 @@ UNTIMED_SAMPLES: dict[str, tuple[dict[str, object], str]] = {
             "dispatchesTotal": {"rolls": "0 rolls", "kg": "0"},
             "inwards": [],
             "reconsLine": "No open packing-list differences.",
-            "countsLine": "No stock counts open.",
+            "countsLine": "No stock checks open.",
             "lowStock": [
                 {"spec": "PET · 12 mic", "free": "14 rolls free", "level": "level 20 rolls"}
             ],

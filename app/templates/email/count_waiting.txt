@@ -1,4 +1,4 @@
-Stock count {{ countNo }} ({{ scope }}) is closed and waiting for approval: {{ matched }} matched, {% if problems == 1 %}1 roll needs{% else %}{{ problems }} rolls need{% endif %} a decision.
+Stock check {{ countNo }} ({{ scope }}) is closed and waiting for approval: {{ matched }} matched, {% if problems == 1 %}1 roll needs{% else %}{{ problems }} rolls need{% endif %} a decision.
 
 Stock doesn't change until an admin approves the count:
 {{ appUrl }}/stock-count/{{ countId }}

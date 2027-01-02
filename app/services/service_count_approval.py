@@ -1,4 +1,4 @@
-# Approving a closed stock count: each difference gets its fix (the one sent,
+# Approving a closed stock check: each difference gets its fix (the one sent,
 # or the suggested one), and every fix is made in one transaction through
 # RollStateMachine with the count named on the movement. A missing roll's hold
 # is released first. Rolls that moved since the count closed must take

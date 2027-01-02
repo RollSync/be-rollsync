@@ -1,4 +1,4 @@
-# Stock counts through the API: one open count, blind counting, each scan's
+# Stock checks through the API: one open count, blind counting, each scan's
 # answer and its safe retry, closing (the variance and its email), approval
 # (missing, written off, moved, restored; held rolls released first; rolls
 # that changed since close refused), recounts, cancelling, the workbook and
@@ -158,7 +158,7 @@ async def testApprovalFixesTheStockThroughTheStateMachine(
     moved = await roll(staffClient, stock["S 3"])
     assert moved["locationCode"] == "A-09"
     latest = moved["history"][0]
-    assert (latest["kind"], latest["reason"]) == ("edit", f"Stock count {made['countNo']}")
+    assert (latest["kind"], latest["reason"]) == ("edit", f"Stock check {made['countNo']}")
     assert [(item["label"], item["old"], item["new"]) for item in latest["changes"]] == [
         ("Location", "B-02", "A-09")
     ]

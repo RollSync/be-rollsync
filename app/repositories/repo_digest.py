@@ -1,6 +1,6 @@
 # What the daily summary email reads beyond the Overview's figures:
 # yesterday's dispatches and receiving, and what is still open (packing-list
-# differences, stock counts).
+# differences, stock checks).
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -41,7 +41,7 @@ class DayInward:
     reconStatus: str
 
 
-# What is still open: inwards with differences to decide, and stock counts
+# What is still open: inwards with differences to decide, and stock checks
 # not yet approved or cancelled.
 @dataclass(frozen=True)
 class OpenWork:

@@ -57,7 +57,7 @@ class DigestFigures:
     openWork: OpenWork
 
 
-# The reader: their first name, and whether stock counts are theirs to see.
+# The reader: their first name, and whether stock checks are theirs to see.
 @dataclass(frozen=True)
 class DigestReader:
     firstName: str

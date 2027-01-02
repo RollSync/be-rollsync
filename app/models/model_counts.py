@@ -1,4 +1,4 @@
-# Stock counts (migrations 20261219101000 and 20261229100000): a count and its
+# Stock checks (migrations 20261219101000 and 20261229100000): a count and its
 # scope, every scan made in it, the variance frozen when it closed (with the
 # admin's decisions), and the rolls a recount checks.
 
